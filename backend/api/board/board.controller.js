@@ -1,0 +1,67 @@
+import { logger } from '../../services/logger.service.js'
+import { boardService } from './board.service.js'
+
+export async function getboards(req, res) {
+	try {
+		const boards = await boardService.query()
+		res.json(boards)
+	} catch (err) {
+		logger.error('Failed to get boards', err)
+		res.status(400).send({ err: 'Failed to get boards' })
+	}
+}
+
+export async function getboardById(req, res) {
+	try {
+		const boardId = req.params.id
+		const board = await boardService.getById(boardId)
+		res.json(board)
+	} catch (err) {
+		logger.error('Failed to get board', err)
+		res.status(400).send({ err: 'Failed to get board' })
+	}
+}
+
+export async function addboard(req, res) {
+	const { loggedinUser, body:board } = req
+	console.log('board',board)
+	try {
+		// board.owner = loggedinUser
+		const addedboard = await boardService.add(board)
+		res.json(addedboard)
+	} catch (err) {
+		logger.error('Failed to add board', err)
+		res.status(400).send({ err: 'Failed to add board' })
+	}
+}
+
+export async function updateboard(req, res) {
+	const { loggedinUser, body: fieldsToUpdate } = req
+	const { id: boardId } = req.params
+	// const { _id: userId, isAdmin } = loggedinUser
+
+	// if(!isAdmin && board.owner._id !== userId) {
+	//     res.status(403).send('Not your board...')
+	//     return
+	// }
+
+	try {
+		const updatedboard = await boardService.update({ ...fieldsToUpdate, _id: boardId })
+		res.json(updatedboard)
+	} catch (err) {
+		logger.error('Failed to update board', err)
+		res.status(400).send({ err: 'Failed to update board' })
+	}
+}
+
+export async function removeboard(req, res) {
+	try {
+		const boardId = req.params.id
+		const removedId = await boardService.remove(boardId)
+
+		res.send(removedId)
+	} catch (err) {
+		logger.error('Failed to remove board', err)
+		res.status(400).send({ err: 'Failed to remove board' })
+	}
+}
