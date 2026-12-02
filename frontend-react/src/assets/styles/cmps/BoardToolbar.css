@@ -1,0 +1,300 @@
+/* Values from monday (monday-design-values.json -> boardToolbar, states.hover, states.stylesheetRules) */
+.board-toolbar {
+    display: flex;
+    align-items: center;
+    height: 64px;
+
+    /* forms.css gives every button a margin and padding - reset them here */
+    & button {
+        margin: 0;
+        border: none;
+        background-color: transparent;
+
+        color: var(--primary-text-color);
+        font-family: inherit;
+
+        cursor: pointer;
+
+        &:focus-visible {
+            outline: none;
+            box-shadow: 0 0 0 3px hsla(209, 100%, 50%, 0.5), 0 0 0 1px var(--primary-hover-color) inset;
+        }
+    }
+
+    /* ---- New task: a split button (main part + dropdown half) ---- */
+    .new-task-group {
+        display: flex;
+        margin-inline-end: 14px;
+    }
+
+    .btn-new-task,
+    .btn-new-task-menu {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        height: 32px;
+        background-color: var(--primary-color);
+
+        color: var(--text-color-on-primary);
+
+        transition: transform 0.07s, background-color 0.1s ease-in;
+
+        &:hover {
+            background-color: var(--primary-hover-color);
+        }
+
+        &:active {
+            transform: scale(0.95);
+        }
+    }
+
+    .btn-new-task {
+        padding: var(--spacing-xs) var(--spacing-small);
+        border-radius: var(--border-radius-small) 0 0 var(--border-radius-small);
+
+        font-size: 14px;
+        line-height: 24px;
+        white-space: nowrap;
+    }
+
+    .btn-new-task-menu {
+        width: 28px;
+        padding: 0;
+        border-inline-start: 1px solid var(--primary-hover-color);
+        border-radius: 0 var(--border-radius-small) var(--border-radius-small) 0;
+
+        font-size: 15px;
+        font-weight: 700;
+    }
+
+    /* ---- Search ---- */
+    .toolbar-search {
+        display: flex;
+        align-items: center;
+        height: 32px;
+        margin-inline-end: 6px;
+        /* monday's input ends 4px before the box edge */
+        padding-inline-end: var(--spacing-xs);
+        border: 1px solid transparent;
+        border-radius: var(--border-radius-small);
+
+        cursor: pointer;
+        transition: background-color 0.1s cubic-bezier(0, 0, 0.35, 1);
+
+        &:hover:not(.is-focused) {
+            background-color: var(--primary-background-hover-color);
+        }
+
+        /* Focused (monday-design-values-4.json -> boardToolbarSearch.focused): blue border, grey stays,
+           the input grows 60 -> 163px and the settings button appears after it */
+        &.is-focused {
+            border-color: var(--primary-color);
+            background-color: var(--primary-background-hover-color);
+            cursor: default;
+        }
+
+        .glyph-search {
+            margin-inline-start: 10px;
+            color: var(--icon-color);
+            font-size: 15px;
+        }
+
+        & input {
+            width: 60px;
+            height: 28px;
+            padding: 1px 0 1px 5px;
+            border: 1px solid transparent;
+            border-radius: var(--border-radius-small);
+            outline: none;
+            background: transparent;
+
+            color: var(--primary-text-color);
+            font-family: inherit;
+            font-size: 15px;
+            line-height: 22.5px;
+
+            cursor: pointer;
+            transition: width 0.1s cubic-bezier(0, 0, 0.35, 1);
+
+            /* Chrome's own search-field styling takes room inside the 60px input */
+            appearance: none;
+
+            &::-webkit-search-decoration,
+            &::-webkit-search-cancel-button {
+                appearance: none;
+            }
+
+            &::placeholder {
+                color: var(--primary-text-color);
+                font-size: 14px;
+            }
+
+            &:focus {
+                cursor: text;
+            }
+        }
+
+        &.is-focused input {
+            width: 163px;
+
+            /* "Search this board" in monday's measured grey (Chrome's default placeholder color) */
+            &::placeholder {
+                color: rgb(117, 117, 117);
+            }
+        }
+
+        .search-settings {
+            display: flex;
+            align-items: center;
+            justify-content: flex-end;
+            width: 72px;
+            height: 24px;
+        }
+
+        .btn-search-settings {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 24px;
+            height: 24px;
+            margin: 0; /* forms.css gives every button a margin */
+            padding: 0;
+            border: none;
+            border-radius: var(--border-radius-small);
+            background-color: transparent;
+
+            color: var(--primary-text-color);
+
+            cursor: pointer;
+            transition: transform 0.07s;
+
+            &:hover {
+                background-color: var(--primary-background-hover-color);
+            }
+
+            &:active {
+                transform: scale(0.95);
+            }
+
+            .icon {
+                width: 16px;
+                height: 16px;
+            }
+        }
+    }
+
+    /* ---- Person / Filter / Sort / Hide / Group by ---- */
+    .btn-toolbar-item {
+        display: flex;
+        align-items: center;
+        height: 32px;
+        margin-inline-end: 6px;
+        padding: 0;
+        border-radius: var(--border-radius-small);
+
+        &:hover {
+            background-color: var(--primary-background-hover-color);
+        }
+
+        .item-icon {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 32px;
+            height: 20px;
+            color: var(--icon-color);
+        }
+
+        .item-title {
+            padding-inline-end: 12px;
+            font-size: 14px;
+            line-height: 21px;
+            white-space: nowrap;
+        }
+    }
+
+    .btn-toolbar-more {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 32px;
+        height: 32px;
+        padding: 0;
+        border-radius: var(--border-radius-small);
+
+        transition: transform 0.07s;
+
+        &:hover {
+            background-color: var(--primary-background-hover-color);
+        }
+
+        &:active {
+            transform: scale(0.95);
+        }
+    }
+
+    .btn-collapse-header {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 24px;
+        height: 24px;
+        margin-inline-start: auto;
+        padding: 0;
+        border-radius: 32px;
+        background-color: var(--allgrey-background-color);
+
+        transition: transform 0.07s;
+
+        &:active {
+            transform: scale(0.95);
+        }
+    }
+}
+
+/* ---- Small screens (our own - see RootCmp.css) ---- */
+@media (max-width: 1199px) {
+    /* Person / Filter / Sort / Hide / Group by: icon only */
+    .board-toolbar .btn-toolbar-item .item-title {
+        display: none;
+    }
+}
+
+@media (max-width: 639px) {
+    /* The row scrolls sideways instead of wrapping */
+    .board-toolbar {
+        overflow-x: auto;
+        scrollbar-width: none;
+
+        > * {
+            flex-shrink: 0;
+        }
+
+        .btn-collapse-header {
+            display: none;
+        }
+    }
+}
+
+/* Same, when the board is narrow because an open task panel takes its room (container: BoardDetails.css) */
+@container board-header (max-width: 780px) {
+    .board-toolbar .btn-toolbar-item .item-title {
+        display: none;
+    }
+}
+
+@container board-header (max-width: 560px) {
+    /* The row scrolls sideways instead of running into the collapse button (like on phones) */
+    .board-toolbar {
+        overflow-x: auto;
+        scrollbar-width: none;
+
+        > * {
+            flex-shrink: 0;
+        }
+
+        .btn-collapse-header {
+            display: none;
+        }
+    }
+}

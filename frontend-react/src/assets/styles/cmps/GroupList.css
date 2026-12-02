@@ -1,0 +1,684 @@
+﻿.group-list {
+    color: #323338;
+
+    /* The board's scroller: scrolls both ways (the vertical bar always shown, like monday). It fills the panel
+       under the board header (BoardDetails.css), so its sideways scrollbar is always at the bottom of the screen */
+    overflow-x: auto;
+    overflow-y: scroll;
+    min-height: 0;
+
+    /* monday's scrollbar - same values as the panel's (RootCmp.css) */
+    &::-webkit-scrollbar {
+        width: 9px;
+        height: 9px;
+    }
+
+    &::-webkit-scrollbar-track,
+    &::-webkit-scrollbar-corner {
+        background-color: transparent;
+    }
+
+    &::-webkit-scrollbar-thumb {
+        border-radius: var(--border-radius-small);
+        background-color: var(--scrollbar-color);
+    }
+
+    /* As wide as the widest table, so the sticky group headers can travel the whole scroll */
+    .group-list-groups {
+        width: max-content;
+        min-width: 100%;
+    }
+
+
+    /* These stay at the left edge while the tables scroll sideways */
+    .no-groups-msg,
+    .btn-add-group {
+        position: sticky;
+        left: 38px;
+    }
+
+    .no-groups-msg {
+        margin: 0;
+        color: #676879;
+    }
+
+    .btn-add-group {
+        grid-column: 2;
+        justify-self: start;
+        align-self: flex-start;
+        margin: 0;
+        padding: .4rem .8rem;
+        border: 1px solid #c3c6d4;
+        border-radius: 4px;
+        background: none;
+
+        &:hover {
+            background-color: #f0f1f5;
+        }
+    }
+
+    /* Small icon buttons (the ⋯ menus) */
+    .btn-icon {
+        display: grid;
+        place-items: center;
+        width: 1.75rem;
+        height: 1.75rem;
+        margin: 0;
+        padding: 0;
+        border-radius: 4px;
+        background: none;
+        color: #676879;
+
+        &:hover:not(.group-header .btn-icon) {
+            opacity: 1;
+            background-color: #dcdfec;
+        }
+    }
+
+    /* Menu content inside the shared Popover */
+    .popover {
+        min-width: 10rem;
+        box-shadow: 0 6px 20px rgba(0, 0, 0, .2);
+        border: none;
+        border-radius: 8px;
+        z-index: 1000;
+    }
+
+    .popover:not(.label-picker-popover) {
+        top: 28px
+    }
+
+    .menu-item {
+        display: block;
+        width: 100%;
+        margin: 0;
+        padding: .4rem .6rem;
+        border-radius: 4px;
+        background: none;
+        text-align: start;
+
+        &:hover {
+            background-color: #f0f1f5;
+        }
+
+        &.danger {
+            color: #d83a52;
+        }
+    }
+}
+
+/* Click-to-edit text (InlineEdit) */
+.inline-edit {
+    display: inline-block;
+    max-width: 100%;
+    min-width: 2rem;
+    padding: 2px 4px;
+    border: 1px solid transparent;
+    border-radius: 4px;
+    cursor: text;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+
+    &:not(.editing):hover {
+        border-color: #c3c6d4;
+    }
+
+    &.editing {
+        border-color: #0073ea;
+        outline: none;
+        font: inherit;
+        color: inherit;
+    }
+
+    .placeholder {
+        color: #9699a6;
+    }
+}
+
+.group-preview:has(.group-header:hover) {
+    .btn-group-menu {
+        opacity: 1;
+    }
+
+}
+
+.group-preview:has(.popover) {
+    z-index: 1;
+
+}
+
+.group-preview:has(.collapsed) {
+    width: inherit;
+
+    .popover-wrapper {
+        width: 44px;
+        height: 100%;
+    }
+}
+
+/* As wide as the board's scroll area (.group-list-groups), so the table's last column can run to its edge */
+.group-preview {
+    position: sticky;
+
+
+
+    .group-header {
+        display: flex;
+        align-items: center;
+        gap: .25rem;
+        padding: 1px;
+        margin-bottom: 6px;
+        left: 38px;
+        color: var(--group-color);
+
+        /* The group title stays at the left edge while the table scrolls sideways */
+        position: sticky;
+        /* left: 0; */
+        width: max-content;
+        min-width: 100%
+    }
+
+    /* The ⋯ button only shows when hovering the header (or while its menu is open) */
+    .btn-group-menu {
+        margin-inline-start: auto;
+        margin-inline-end: 4px;
+        opacity: 0;
+    }
+
+    .popover-wrapper:has(.popover) .btn-group-menu {
+        opacity: 1;
+    }
+
+    >.popover-wrapper {
+        /* height: 100%; */
+        grid-row: 1;
+        position: sticky;
+        left: 0;
+        opacity: 1;
+        background-color: white;
+        z-index: 100;
+    }
+
+    .group-title {
+        margin-block-start: 1px;
+        font-size: 1.1rem;
+        font-weight: 600;
+    }
+
+    .task-count {
+        margin-inline-start: .5rem;
+        color: #676879;
+        font-size: .85rem;
+    }
+}
+
+.task-list {
+    /* The grey of a hovered row (and of a row whose name is being edited) */
+    --task-row-hover-color: #e9ebf1;
+
+    /* Every column has a fixed width except the last (.cell-filler), which takes the rest of the board's width.
+       A fixed table never gets narrower than its columns - so on a narrow screen it overflows and scrolls instead of squeezing.
+       min-width, not width: a 100% width would make the board's max-content scroll area endlessly wide */
+    width: 0;
+    min-width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    table-layout: fixed;
+
+    /* overflow: hidden; */
+    /* Every row is monday's 36px, the header row too (the height includes the borders) */
+    .cell {
+        height: 36px;
+        padding: 0 .5rem;
+        border-bottom: 1px solid #e6e9ef;
+        border-inline-end: 1px solid #e6e9ef;
+        text-align: center;
+        font-weight: 400;
+    }
+
+    /* The table's last column has no line on its outer edge */
+    .task-row > .cell:last-child {
+        border-inline-end: none;
+    }
+
+    th {
+        .popover-wrapper {
+            position: absolute;
+            top: 50%;
+            margin-top: -0.875rem;
+            right: 0.5rem;
+        }
+    }
+
+    /* The Task column is sticky: it stays at the left edge and the other columns scroll under it */
+    .cell-title {
+        width: 22rem;
+        text-align: start;
+        border-inline-start: 6px solid var(--group-color);
+        position: sticky;
+        left: 44px;
+        z-index: 2;
+        /* Opaque, so the columns scrolling under it don't show through */
+        background-color: var(--primary-background-color);
+    }
+
+    /* Each column type is as wide as what it shows: label buttons need room, a date or a few avatars don't */
+    .cell-members {
+        width: 110px;
+    }
+
+    .cell-status,
+    .cell-priority,
+    .cell-labels {
+        width: 140px;
+        padding: 0;
+    }
+
+    .cell-text {
+        width: 160px;
+        padding: 0;
+    }
+
+    .cell-date,
+    .cell-files {
+        width: 120px;
+        padding: 0;
+    }
+
+    .cell-number {
+        width: 100px;
+        padding: 0;
+    }
+
+    /* The row's end: a fixed column (always there, for the "+" that adds a column) and one with no width that
+       takes whatever is left. Each row has one cell across both, so its line runs on to the board's right edge */
+    .col-actions {
+        width: 72px;
+        padding: 0;
+        text-align: start;
+    }
+
+    .cell-filler {
+        padding: 0;
+    }
+
+    /* The "+" sits at the start of the endless part, always shown (not only on hover like the column menus) */
+    th.col-actions .popover-wrapper {
+        position: relative;
+        top: auto;
+        right: auto;
+        margin: 0 0 0 var(--spacing-small);
+        vertical-align: middle;
+    }
+
+    /* Its menu opens towards the left, so it stays on screen when the table is wider than the board */
+    .col-actions .popover {
+        inset-inline-start: auto;
+        inset-inline-end: 0;
+    }
+
+    .btn-add-column {
+        font-size: 1.25rem;
+        font-weight: 300;
+        line-height: 1;
+    }
+
+    .cell-actions {
+        position: sticky;
+        left: 0;
+        z-index: 4;
+        background-color: var(--primary-background-color);
+        border: 0;
+        width: 2.75rem;
+        padding: 0;
+        border-inline-end: none;
+
+        .popover-wrapper {
+            display: grid;
+            place-items: center;
+        }
+
+        .btn-icon {
+            opacity: 0;
+        }
+
+        /* Last column - open the menu towards the left so it stays on screen */
+        .popover {
+            inset-inline-start: 0;
+            inset-inline-end: 0;
+            z-index: 4;
+
+            >* {
+                z-index: 4;
+
+            }
+        }
+    }
+
+    .cell-actions:has(.popover) {
+        z-index: 6
+    }
+
+    & thead .cell:not(.cell-actions) {
+        border-top: 1px solid #e6e9ef;
+        color: #676879;
+        font-size: .85rem;
+    }
+
+    & thead .cell-title {
+        border-start-start-radius: 6px;
+    }
+
+    /* The first column's title ("Task") is centered, like the other columns' titles */
+    &:not(.collapsed) thead .cell-title {
+        text-align: center;
+    }
+
+    & tbody tr:last-child .cell-title {
+        border-end-start-radius: 6px;
+    }
+
+
+
+    /* Owner avatars */
+    .avatar {
+        display: inline-grid;
+        place-items: center;
+        width: 1.75rem;
+        height: 1.75rem;
+        border: 2px solid white;
+        border-radius: 50%;
+        object-fit: cover;
+        vertical-align: middle;
+    }
+
+    .avatar+.avatar {
+        margin-inline-start: -.5rem;
+    }
+
+    .avatar-placeholder,
+    .avatar-more {
+        background-color: #c4c4c4;
+        color: white;
+        font-size: .75rem;
+    }
+
+    /* Status cell: background color comes inline from the status option */
+    & tbody .cell-status {
+        color: white;
+        font-size: .85rem;
+    }
+
+    /* "+ Add item" row: the input sits in the (sticky) Task column, the rest is empty */
+    .add-task-row .cell-filler {
+        border-inline-end: none;
+    }
+
+    .add-task-input {
+        width: 100%;
+        max-width: 24rem;
+        padding: 2px 4px;
+        border: 1px solid transparent;
+        border-radius: 4px;
+        font: inherit;
+        font-size: 14px;
+
+        &:hover {
+            border-color: #c3c6d4;
+        }
+
+        &:focus {
+            border-color: #0073ea;
+            outline: none;
+        }
+    }
+
+    /* 
+    .popover-wrapper{
+        justify-self: end;
+    } */
+}
+
+/* ---- Drag and drop (monday-design-values-2.json -> dragAndDrop) ---- */
+
+/* The groups sit in the drag list now, so their spacing is a margin (the library measures margins, not flex gaps) */
+.group-list-groups>.group-preview {
+    margin-bottom: 2.5rem;
+}
+
+.group-preview .group-header {
+    cursor: grab;
+}
+
+.group-preview:has(.task-preview.is-dragging) {
+    z-index: 2;
+}
+
+/* A dragged group covers what's under it with the board's own background */
+.group-preview.is-dragging {
+    background-color: var(--primary-background-color);
+}
+
+.task-list .task-preview {
+    cursor: grab;
+
+    /* The dragged row: tilted 1deg, faded to 0.8, no blurred shadow */
+    &.is-dragging {
+        /* The floating row is outside the table's layout: lay it out as its own fixed table,
+           so the Task cell takes the rest of the width as it does at rest */
+        display: table;
+        table-layout: fixed;
+        opacity: 0.8;
+        cursor: grabbing;
+
+        /* rotate, not transform: the library moves the row with an inline transform, and rotate adds to it.
+           Straightens again while it lands */
+        &:not(.is-dropping) {
+            rotate: 1deg;
+        }
+
+        .cell {
+            background-color: var(--primary-background-color);
+            overflow: hidden;
+            white-space: nowrap;
+            /* keep text on one line instead of growing the row */
+
+        }
+
+        .cell-title,
+        .cell-actions {
+            z-index: 10;
+            position: relative;
+            translate: var(--title-shift, 0);
+        }
+
+        .cell-actions {
+            left: 0;
+        }
+
+        .cell-title {
+            left: -44px;
+        }
+
+    }
+}
+
+.group-preview {
+
+    /* The dragged row: tilted 1deg, faded to 0.8, no blurred shadow */
+    &.is-dragging {
+
+        display: table;
+        table-layout: fixed;
+        opacity: 0.8;
+        cursor: grabbing;
+
+        /* rotate, not transform: the library moves the row with an inline transform, and rotate adds to it.
+           Straightens again while it lands */
+        &:not(.is-dropping) {
+            rotate: 1deg;
+        }
+
+        .cell {
+            background-color: var(--primary-background-color);
+            overflow: hidden;
+            white-space: nowrap;
+            /* keep text on one line instead of growing the row */
+
+        }
+
+        .cell-title {
+            z-index: 10;
+            position: relative;
+            /* still positioned, so z-index: 1 keeps it above the other cells */
+            left: 0;
+            translate: var(--title-shift, 0);
+        }
+    }
+}
+
+/* Column drag and drop (useColumnDrag) - monday-design-values-7.json (monday's stylesheet rules; the live drag
+   wasn't observed, so the card's contents and width are ours: the column's header and a box per task row) */
+.task-list .column-header {
+    cursor: grab;
+
+    .btn-icon {
+        opacity: 0;
+        transition: 0.2s ease;
+    }
+
+    /* The dragged column's place stays, outlined (monday's .column-header.dragging) */
+    &.is-drag-source {
+        outline: 1px dashed #d0d4e4;
+        outline-offset: -1px;
+        background-color: #f5f6f8;
+    }
+}
+
+.task-list .column-header:hover {
+    background-color: #f5f6f8;
+
+    .btn-icon {
+        opacity: 1;
+    }
+
+}
+
+/* While a column is dragged: no text selection, the grabbing cursor everywhere */
+body.is-dragging-column {
+    user-select: none;
+    cursor: grabbing;
+}
+
+/* The card that follows the mouse: see-through, tilted 3deg and a bit bigger, with monday's wide soft shadow */
+.column-drag-card {
+    position: fixed;
+    z-index: 1000001;
+    overflow: hidden;
+    border: 1px solid #c3c6d4;
+    border-radius: 4px;
+    background-color: white;
+    box-shadow: 15px 18px 112px -12px #c3c6d4;
+    opacity: .75;
+    rotate: 3deg;
+    scale: 1.05;
+    pointer-events: none;
+}
+
+.column-drag-card-header {
+    padding-inline: 8px;
+    text-align: center;
+    border-bottom: 1px solid #e6e9ef;
+    color: #676879;
+    font-size: 13px;
+    /* A long title ends with "..." */
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.column-drag-card-row {
+    border-bottom: 1px solid #e6e9ef;
+}
+
+/* Task title cell: the title, and an "Open" button (opens the task's side panel) that shows on row hover, like monday */
+.task-title-wrap {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-small);
+    min-width: 0;
+
+    /* monday's item name: 14px, the main text color (the input while editing inherits it) */
+    color: var(--primary-text-color);
+    font-size: 14px;
+    line-height: 20px;
+
+    /* The name's edit box spans the whole cell (up to the Open button), like monday's: hovering anywhere in the
+       cell outlines it, and while editing it keeps the outline (blue). Same size in both states, so nothing jumps */
+    .task-title {
+        flex: 1 1 auto;
+        min-width: 0;
+        height: 26px;
+        margin: 0;
+        padding: 2px 6px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        font-size: inherit;
+        line-height: 20px;
+
+        &.editing {
+            width: 100%;
+            background-color: var(--primary-background-color);
+        }
+    }
+
+    &:has(.task-title.editing) .btn-open-task {
+        display: none;
+    }
+
+    .btn-open-task {
+        flex-shrink: 0;
+        margin-inline-start: auto;
+        padding: 2px 6px;
+        border-radius: var(--border-radius-small);
+        color: var(--secondary-text-color);
+        font-size: var(--font-size-subtext);
+        white-space: nowrap;
+        visibility: hidden;
+
+        &:hover {
+            background-color: var(--primary-background-hover-color);
+            color: var(--primary-text-color);
+            text-decoration: none;
+        }
+    }
+}
+
+.task-preview:hover {
+    .btn-open-task {
+        visibility: visible;
+    }
+
+    .cell:not(.cell-status, .cell-actions) {
+        background-color: var(--task-row-hover-color);
+    }
+
+    .cell-actions {
+        .btn-icon {
+            opacity: 1;
+        }
+    }
+}
+
+/* While the name is being edited, its row stays highlighted too (even when the mouse leaves it) */
+.task-list .task-preview:has(.task-title.editing) .cell:not(.cell-status, .cell-actions) {
+    background-color: var(--task-row-hover-color);
+}
+
+/* Hovering the name's cell: the box is outlined and filled, on top of the row's grey */
+.task-list .cell-title:hover .task-title:not(.editing) {
+    border-color: #9699a6;
+    background-color: var(--primary-background-color);
+}

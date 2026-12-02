@@ -1,0 +1,28 @@
+/* Structural styles only - final look comes with the monday values pass.
+   The button fills its cell and adds no height of its own, so date rows are as tall as the others */
+.date-picker {
+    height: 100%;
+
+    & .popover-wrapper {
+        display: block;
+        height: 100%;
+    }
+}
+
+.date-picker-btn {
+    display: block;
+    inline-size: 100%;
+    block-size: 100%;
+    margin: 0; /* forms.css gives every button a margin */
+    padding: 0 .5rem;
+    border: none;
+    background: none;
+    cursor: pointer;
+    text-align: center;
+}
+
+.date-picker-popover {
+    display: flex;
+    gap: .5rem;
+    min-width: auto;
+}

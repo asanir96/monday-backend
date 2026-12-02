@@ -1,0 +1,25 @@
+.board-table-cell {
+    width: 200px;
+    height: 40px;
+    padding: 0.5em
+}
+
+.board-list {
+    margin: 0;
+}
+
+.board-list li {
+    /* border-block-end: solid 1px rgb(213, 211, 211) */
+}
+
+.boards-sidebar .board-list {
+    width: 277px;
+}
+
+.add-board-loader {
+    display: flex;
+    margin-inline: 27px;
+    gap: 0.5em;
+    align-items: center;
+    justify-content: start;
+}

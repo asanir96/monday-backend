@@ -1,0 +1,62 @@
+/* The board page inside monday's white panel: 18px from the top, 38px from the left (monday-design-values.json).
+   The groups area has its own left gutter (the row ⋯ column, GroupList.css), so the page itself has no side
+   padding at any width - only the header gets the 38px, and the two stay lined up on small screens too */
+.board-details {
+    /* Fill the white panel: the header stays put, only the groups area (.group-list) scrolls - both ways.
+       The sticky Task column sticks to the edge of that scroller.
+       An open task (TaskDetails) gets its own column on the right - it takes room from the board, never covers it */
+    height: 100%;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: auto minmax(0, 1fr);
+
+    > .board-header {
+        grid-column: 1;
+        grid-row: 1;
+        padding: 18px 39px 0 38px;
+        /* Its buttons go icon-only by the board's own width too, not only the screen's (BoardHeader.css) */
+        container: board-header / inline-size;
+    }
+
+    > .group-list {
+        grid-column: 1;
+        grid-row: 2;
+        min-height: 0;
+    }
+
+    > .task-details {
+        grid-column: 2;
+        grid-row: 1 / -1;
+    }
+}
+
+/* On a board page the panel itself doesn't scroll - the groups area does (one scroller, also what the drag and drop needs) */
+.app-layout > .app-main:has(> .board-details) {
+    overflow: hidden;
+}
+
+@media (max-width: 1023px) {
+    .board-details > .board-header {
+        padding-top: var(--spacing-medium);
+    }
+}
+
+@media (max-width: 639px) {
+    .board-details > .board-header {
+        padding-top: 12px;
+    }
+
+    /* No room for both: the open task takes the whole panel, the board waits behind it (not drawn) */
+    .board-details:has(> .task-details) {
+        grid-template-columns: 0 minmax(0, 1fr);
+
+        > .board-header,
+        > .group-list {
+            visibility: hidden;
+        }
+
+        > .task-details {
+            width: 100%;
+        }
+    }
+}
