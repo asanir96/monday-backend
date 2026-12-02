@@ -21,9 +21,9 @@ async function query() {
 		// var boardCursor = await collection.find(criteria, { sort })
 		var boardCursor = await collection.find()
 
-		if (filterBy.pageIdx !== undefined) {
-			boardCursor.skip(filterBy.pageIdx * PAGE_SIZE).limit(PAGE_SIZE)
-		}
+		// if (filterBy.pageIdx !== undefined) {
+		// 	boardCursor.skip(filterBy.pageIdx * PAGE_SIZE).limit(PAGE_SIZE)
+		// }
 
 		const boards = boardCursor.toArray()
 		return boards
