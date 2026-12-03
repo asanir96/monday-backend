@@ -5,8 +5,6 @@ import { makeId } from '../../services/util.service.js'
 import { dbService } from '../../services/db.service.js'
 import { asyncLocalStorage } from '../../services/als.service.js'
 
-const PAGE_SIZE = 3
-
 export const boardService = {
 	remove,
 	query,
@@ -15,17 +13,12 @@ export const boardService = {
 	update
 }
 
-async function query() {
+// filterBy: { txt: 'dev', isStarred: true } - both optional
+async function query(filterBy = {}) {
 	try {
+		const criteria = _buildCriteria(filterBy)
 		const collection = await dbService.getCollection('board')
-		// var boardCursor = await collection.find(criteria, { sort })
-		var boardCursor = await collection.find()
-
-		// if (filterBy.pageIdx !== undefined) {
-		// 	boardCursor.skip(filterBy.pageIdx * PAGE_SIZE).limit(PAGE_SIZE)
-		// }
-
-		const boards = boardCursor.toArray()
+		const boards = await collection.find(criteria).toArray()
 		return boards
 	} catch (err) {
 		logger.error('cannot find boards', err)
@@ -99,13 +92,16 @@ async function update(fieldsToUpdate) {
 }
 
 
-function _buildCriteria(filterBy) {
-	const criteria = {
-		vendor: { $regex: filterBy.txt, $options: 'i' },
-		speed: { $gte: filterBy.minSpeed },
-	}
-
+function _buildCriteria({ txt, isStarred }) {
+	const criteria = {}
+	// The search text is escaped, so "a.b" or "(" match literally instead of as regex syntax
+	if (txt) criteria.title = { $regex: _escapeRegex(txt), $options: 'i' }
+	if (isStarred) criteria.isStarred = true
 	return criteria
+}
+
+function _escapeRegex(str) {
+	return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
 
 function _buildSort(filterBy) {
