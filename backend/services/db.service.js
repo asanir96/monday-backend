@@ -20,7 +20,8 @@ async function getCollection(collectionName) {
 
 async function _connect() {
 	if (dbConn) return dbConn
-    
+	if (!config.dbURL) throw new Error('MONGO_URL is not set - copy .env.example to .env and fill it in')
+
 	try {
 		const client = await MongoClient.connect(config.dbURL)
 		return dbConn = client.db(config.dbName)
