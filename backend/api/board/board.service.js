@@ -74,15 +74,19 @@ async function add(board) {
 	}
 }
 
+// The frontend sends the whole board (with _id as a string), so the fields that
+// Mongo owns are dropped before $set: _id can't change, createdAt comes from the _id
 async function update(fieldsToUpdate) {
 	const boardFieldsToUpdate = { ...fieldsToUpdate }
 	delete boardFieldsToUpdate._id
+	delete boardFieldsToUpdate.createdAt
 
 	try {
 		const criteria = { _id: ObjectId.createFromHexString(fieldsToUpdate._id) }
 
 		const collection = await dbService.getCollection('board')
-		await collection.updateOne(criteria, { $set: boardFieldsToUpdate })
+		const res = await collection.updateOne(criteria, { $set: boardFieldsToUpdate })
+		if (res.matchedCount === 0) throw new Error(`No board with id ${fieldsToUpdate._id}`)
 
 		return fieldsToUpdate
 	} catch (err) {
