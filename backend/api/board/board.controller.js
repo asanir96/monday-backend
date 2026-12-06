@@ -3,7 +3,13 @@ import { boardService } from './board.service.js'
 
 export async function getboards(req, res) {
 	try {
-		const boards = await boardService.query()
+		// GET /api/board?txt=dev&isStarred=true
+		const filterBy = {
+			txt: typeof req.query.txt === 'string' ? req.query.txt.trim() : '',
+			isStarred: req.query.isStarred === 'true',
+			userId: req.query.userId
+		}
+		const boards = await boardService.query(filterBy)
 		res.json(boards)
 	} catch (err) {
 		logger.error('Failed to get boards', err)

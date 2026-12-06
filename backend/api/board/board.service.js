@@ -18,14 +18,9 @@ export const boardService = {
 async function query() {
 	try {
 		const collection = await dbService.getCollection('board')
-		// var boardCursor = await collection.find(criteria, { sort })
-		var boardCursor = await collection.find()
-
-		// if (filterBy.pageIdx !== undefined) {
-		// 	boardCursor.skip(filterBy.pageIdx * PAGE_SIZE).limit(PAGE_SIZE)
-		// }
-
-		const boards = boardCursor.toArray()
+		const boards = await collection.find(criteria).toArray()
+		console.log('criteria',criteria)
+		console.log('boards',boards)
 		return boards
 	} catch (err) {
 		logger.error('cannot find boards', err)
@@ -99,12 +94,13 @@ async function update(fieldsToUpdate) {
 }
 
 
-function _buildCriteria(filterBy) {
-	const criteria = {
-		vendor: { $regex: filterBy.txt, $options: 'i' },
-		speed: { $gte: filterBy.minSpeed },
-	}
-
+function _buildCriteria({ txt, isStarred, userId }) {
+	console.log('userId',userId)
+	const criteria = {}
+	// The search text is escaped, so "a.b" or "(" match literally instead of as regex syntax
+	if (txt) criteria.title = { $regex: _escapeRegex(txt), $options: 'i' }
+	if (isStarred) criteria.isStarred = true
+	if (userId) criteria["members._id"] = userId 
 	return criteria
 }
 
