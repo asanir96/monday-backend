@@ -30,7 +30,6 @@ export async function getboardById(req, res) {
 
 export async function addboard(req, res) {
 	const { loggedinUser, body:board } = req
-	console.log('board',board)
 	try {
 		// board.owner = loggedinUser
 		const addedboard = await boardService.add(board)

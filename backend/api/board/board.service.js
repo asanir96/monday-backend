@@ -5,8 +5,6 @@ import { makeId } from '../../services/util.service.js'
 import { dbService } from '../../services/db.service.js'
 import { asyncLocalStorage } from '../../services/als.service.js'
 
-const PAGE_SIZE = 3
-
 export const boardService = {
 	remove,
 	query,
@@ -15,12 +13,12 @@ export const boardService = {
 	update
 }
 
-async function query() {
+// filterBy: { txt: 'dev', isStarred: true } - both optional
+async function query(filterBy = {}) {
 	try {
+		const criteria = _buildCriteria(filterBy)
 		const collection = await dbService.getCollection('board')
 		const boards = await collection.find(criteria).toArray()
-		console.log('criteria',criteria)
-		console.log('boards',boards)
 		return boards
 	} catch (err) {
 		logger.error('cannot find boards', err)
@@ -76,15 +74,19 @@ async function add(board) {
 	}
 }
 
+// The frontend sends the whole board (with _id as a string), so the fields that
+// Mongo owns are dropped before $set: _id can't change, createdAt comes from the _id
 async function update(fieldsToUpdate) {
 	const boardFieldsToUpdate = { ...fieldsToUpdate }
 	delete boardFieldsToUpdate._id
+	delete boardFieldsToUpdate.createdAt
 
 	try {
 		const criteria = { _id: ObjectId.createFromHexString(fieldsToUpdate._id) }
 
 		const collection = await dbService.getCollection('board')
-		await collection.updateOne(criteria, { $set: boardFieldsToUpdate })
+		const res = await collection.updateOne(criteria, { $set: boardFieldsToUpdate })
+		if (res.matchedCount === 0) throw new Error(`No board with id ${fieldsToUpdate._id}`)
 
 		return fieldsToUpdate
 	} catch (err) {
@@ -102,6 +104,10 @@ function _buildCriteria({ txt, isStarred, userId }) {
 	if (isStarred) criteria.isStarred = true
 	if (userId) criteria["members._id"] = userId 
 	return criteria
+}
+
+function _escapeRegex(str) {
+	return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
 
 function _buildSort(filterBy) {
