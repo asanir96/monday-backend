@@ -1,5 +1,5 @@
 import express from 'express'
-
+import { setupAsyncLocalStorage } from '../../middlewares/setupAls.middleware.js'
 import { requireAuth } from '../../middlewares/requireAuth.middleware.js'
 import { log } from '../../middlewares/logger.middleware.js'
 
@@ -10,8 +10,8 @@ const router = express.Router()
 // We can add a middleware for the entire router:
 // router.use(requireAuth)
 
-router.get('/', log, getboards)
-router.get('/:id', log, getboardById)
+router.get('/', log, requireAuth, getboards)
+router.get('/:id', log, requireAuth, getboardById)
 router.post('/', log, addboard)
 router.put('/:id', updateboard)
 router.delete('/:id', removeboard)

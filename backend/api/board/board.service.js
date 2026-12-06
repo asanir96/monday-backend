@@ -14,9 +14,9 @@ export const boardService = {
 }
 
 // filterBy: { txt: 'dev', isStarred: true } - both optional
-async function query(filterBy = {}) {
+async function query(filterBy = {}, loggedinUser) {
 	try {
-		const criteria = _buildCriteria(filterBy)
+		const criteria = _buildCriteria(filterBy,loggedinUser)
 		const collection = await dbService.getCollection('board')
 		const boards = await collection.find(criteria).toArray()
 		return boards
@@ -96,13 +96,15 @@ async function update(fieldsToUpdate) {
 }
 
 
-function _buildCriteria({ txt, isStarred, userId }) {
-	console.log('userId',userId)
+function _buildCriteria(filterBy, loggedinUser) {
+	const { txt, isStarred } = filterBy
+	const { _id: userId, isAdmin,isGuest } = loggedinUser
+
 	const criteria = {}
 	// The search text is escaped, so "a.b" or "(" match literally instead of as regex syntax
 	if (txt) criteria.title = { $regex: _escapeRegex(txt), $options: 'i' }
 	if (isStarred) criteria.isStarred = true
-	if (userId) criteria["members._id"] = userId 
+	if (userId && !isAdmin && !isGuest) criteria["members._id"] = userId
 	return criteria
 }
 

@@ -7,9 +7,9 @@ export async function getboards(req, res) {
 		const filterBy = {
 			txt: typeof req.query.txt === 'string' ? req.query.txt.trim() : '',
 			isStarred: req.query.isStarred === 'true',
-			userId: req.query.userId
 		}
-		const boards = await boardService.query(filterBy)
+		const {loggedinUser} = req
+		const boards = await boardService.query(filterBy,loggedinUser)
 		res.json(boards)
 	} catch (err) {
 		logger.error('Failed to get boards', err)
