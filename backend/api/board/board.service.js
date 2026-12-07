@@ -31,7 +31,7 @@ async function getById(boardId, loggedinUser) {
 
 	try {
 		const criteria = { _id: ObjectId.createFromHexString(boardId) }
-		if (!isAdmin) criteria['members._id'] = userId
+		if (userId && !isAdmin ) criteria['members._id'] = userId
 
 		const collection = await dbService.getCollection('board')
 		const board = await collection.findOne(criteria)

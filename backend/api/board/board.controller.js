@@ -8,8 +8,8 @@ export async function getboards(req, res) {
 			txt: typeof req.query.txt === 'string' ? req.query.txt.trim() : '',
 			isStarred: req.query.isStarred === 'true',
 		}
-		const {loggedinUser} = req
-		const boards = await boardService.query(filterBy,loggedinUser)
+		const { loggedinUser } = req
+		const boards = await boardService.query(filterBy, loggedinUser)
 		res.json(boards)
 	} catch (err) {
 		logger.error('Failed to get boards', err)
@@ -19,8 +19,10 @@ export async function getboards(req, res) {
 
 export async function getboardById(req, res) {
 	try {
+		const { loggedinUser } = req
+
 		const boardId = req.params.id
-		const board = await boardService.getById(boardId)
+		const board = await boardService.getById(boardId,loggedinUser)
 		res.json(board)
 	} catch (err) {
 		logger.error('Failed to get board', err)
@@ -29,7 +31,7 @@ export async function getboardById(req, res) {
 }
 
 export async function addboard(req, res) {
-	const { loggedinUser, body:board } = req
+	const { loggedinUser, body: board } = req
 	try {
 		// board.owner = loggedinUser
 		const addedboard = await boardService.add(board)
