@@ -76,3 +76,30 @@ export async function removeboard(req, res) {
 		res.status(400).send({ err: 'Failed to remove board' })
 	}
 }
+
+// POST /api/board/:id/task/:taskId/comment  { txt } -> the saved comment
+export async function addTaskComment(req, res) {
+	const { id: boardId, taskId } = req.params
+	const txt = req.body?.txt?.trim()
+	if (!txt) return res.status(400).send({ err: 'Comment text is required' })
+
+	try {
+		const comment = await boardService.addTaskComment(boardId, taskId, txt)
+		res.json(comment)
+	} catch (err) {
+		logger.error('Failed to add task comment', err)
+		res.status(400).send({ err: 'Failed to add comment' })
+	}
+}
+
+// DELETE /api/board/:id/task/:taskId/comment/:commentId -> the removed comment's id
+export async function removeTaskComment(req, res) {
+	const { id: boardId, taskId, commentId } = req.params
+	try {
+		const removedId = await boardService.removeTaskComment(boardId, taskId, commentId)
+		res.send(removedId)
+	} catch (err) {
+		logger.error('Failed to remove task comment', err)
+		res.status(err.status || 400).send({ err: err.status === 403 ? 'Not your comment' : 'Failed to remove comment' })
+	}
+}
