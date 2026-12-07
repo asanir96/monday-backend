@@ -16,7 +16,7 @@ export const boardService = {
 // filterBy: { txt: 'dev', isStarred: true } - both optional
 async function query(filterBy = {}, loggedinUser) {
 	try {
-		const criteria = _buildCriteria(filterBy,loggedinUser)
+		const criteria = _buildCriteria(filterBy, loggedinUser)
 		const collection = await dbService.getCollection('board')
 		const boards = await collection.find(criteria).toArray()
 		return boards
@@ -26,13 +26,17 @@ async function query(filterBy = {}, loggedinUser) {
 	}
 }
 
-async function getById(boardId) {
+async function getById(boardId, loggedinUser) {
+	const { _id: userId, isAdmin } = loggedinUser
+
 	try {
 		const criteria = { _id: ObjectId.createFromHexString(boardId) }
+		if (!isAdmin) criteria['members._id'] = userId
 
 		const collection = await dbService.getCollection('board')
 		const board = await collection.findOne(criteria)
-
+		if (!board) throw new Error('Board not found')
+			
 		board.createdAt = board._id.getTimestamp()
 		return board
 	} catch (err) {
@@ -98,7 +102,7 @@ async function update(fieldsToUpdate) {
 
 function _buildCriteria(filterBy, loggedinUser) {
 	const { txt, isStarred } = filterBy
-	const { _id: userId, isAdmin,isGuest } = loggedinUser
+	const { _id: userId, isAdmin, isGuest } = loggedinUser
 
 	const criteria = {}
 	// The search text is escaped, so "a.b" or "(" match literally instead of as regex syntax
