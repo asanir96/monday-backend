@@ -1,6 +1,6 @@
 import { logger } from '../../services/logger.service.js'
 import { boardService } from './board.service.js'
-
+// import
 export async function getboards(req, res) {
 	try {
 		// GET /api/board?txt=dev&isStarred=true
@@ -22,7 +22,7 @@ export async function getboardById(req, res) {
 		const { loggedinUser } = req
 
 		const boardId = req.params.id
-		const board = await boardService.getById(boardId,loggedinUser)
+		const board = await boardService.getById(boardId, loggedinUser)
 		res.json(board)
 	} catch (err) {
 		logger.error('Failed to get board', err)
@@ -33,7 +33,9 @@ export async function getboardById(req, res) {
 export async function addboard(req, res) {
 	const { loggedinUser, body: board } = req
 	try {
-		// board.owner = loggedinUser
+		board.owner = loggedinUser
+		board.members.push(loggedinUser)
+
 		const addedboard = await boardService.add(board)
 		res.json(addedboard)
 	} catch (err) {
@@ -53,7 +55,7 @@ export async function updateboard(req, res) {
 	// }
 
 	try {
-		const updatedboard = await boardService.update({ ...fieldsToUpdate, _id: boardId })
+		const updatedboard = await boardService.update({ ...fieldsToUpdate, _id: boardId },loggedinUser)
 		res.json(updatedboard)
 	} catch (err) {
 		logger.error('Failed to update board', err)
@@ -62,9 +64,11 @@ export async function updateboard(req, res) {
 }
 
 export async function removeboard(req, res) {
+	const { loggedinUser } = req
+
 	try {
 		const boardId = req.params.id
-		const removedId = await boardService.remove(boardId)
+		const removedId = await boardService.remove(boardId,loggedinUser)
 
 		res.send(removedId)
 	} catch (err) {

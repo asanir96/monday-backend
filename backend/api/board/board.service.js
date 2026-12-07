@@ -31,12 +31,12 @@ async function getById(boardId, loggedinUser) {
 
 	try {
 		const criteria = { _id: ObjectId.createFromHexString(boardId) }
-		if (userId && !isAdmin ) criteria['members._id'] = userId
+		if (userId && !isAdmin) criteria['members._id'] = userId
 
 		const collection = await dbService.getCollection('board')
 		const board = await collection.findOne(criteria)
 		if (!board) throw new Error('Board not found')
-			
+
 		board.createdAt = board._id.getTimestamp()
 		return board
 	} catch (err) {
@@ -45,15 +45,14 @@ async function getById(boardId, loggedinUser) {
 	}
 }
 
-async function remove(boardId) {
-	const { loggedinUser } = asyncLocalStorage.getStore()
-	// const { _id: ownerId, isAdmin } = loggedinUser
+async function remove(boardId, loggedinUser) {
+	const { _id: ownerId, isAdmin } = loggedinUser
 
 	try {
 		const criteria = {
 			_id: ObjectId.createFromHexString(boardId),
 		}
-		// if (!isAdmin) criteria['owner._id'] = ownerId
+		if (ownerId && !isAdmin) criteria['owner._id'] = ownerId
 
 		const collection = await dbService.getCollection('board')
 		const res = await collection.deleteOne(criteria)
@@ -80,13 +79,18 @@ async function add(board) {
 
 // The frontend sends the whole board (with _id as a string), so the fields that
 // Mongo owns are dropped before $set: _id can't change, createdAt comes from the _id
-async function update(fieldsToUpdate) {
+async function update(fieldsToUpdate, loggedinUser) {
+	const { _id: userId, isAdmin } = loggedinUser
+
+
 	const boardFieldsToUpdate = { ...fieldsToUpdate }
 	delete boardFieldsToUpdate._id
 	delete boardFieldsToUpdate.createdAt
 
 	try {
 		const criteria = { _id: ObjectId.createFromHexString(fieldsToUpdate._id) }
+		
+		if (userId && !isAdmin) criteria['members._id'] = userId
 
 		const collection = await dbService.getCollection('board')
 		const res = await collection.updateOne(criteria, { $set: boardFieldsToUpdate })

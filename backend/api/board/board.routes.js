@@ -12,9 +12,9 @@ const router = express.Router()
 
 router.get('/', log, requireAuth, getboards)
 router.get('/:id', log, requireAuth, getboardById)
-router.post('/', log, addboard)
-router.put('/:id', updateboard)
-router.delete('/:id', removeboard)
+router.post('/', log, requireAuth, addboard)
+router.put('/:id', requireAuth,updateboard)
+router.delete('/:id', requireAuth,removeboard)
 // router.delete('/:id', requireAuth, requireAdmin, removeboard)
 
 
