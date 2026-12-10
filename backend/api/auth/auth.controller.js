@@ -1,5 +1,12 @@
 import { authService } from './auth.service.js'
 import { logger } from '../../services/logger.service.js'
+import { OAuth2Client } from 'google-auth-library'
+import { verifyGoogleToken } from './oauth.service.js';
+const oAuth2Client = new OAuth2Client(
+	process.env.GOOGLE_CLIENT_ID,
+	process.env.CLIENT_SECRET,
+	'postmessage',
+);
 
 export async function login(req, res) {
 	const { username, password } = req.body
@@ -45,5 +52,29 @@ export async function logout(req, res) {
 		res.send({ msg: 'Logged out successfully' })
 	} catch (err) {
 		res.status(400).send({ err: 'Failed to logout' })
+	}
+}
+
+export async function loginWithGoogle(req, res) {
+	try {
+		const { credentials } = req.body
+		const { sub, email, email_verified, family_name, given_name, picture, name } = await verifyGoogleToken(credentials)
+
+		const loggingInUser = {
+			googleId: sub,
+			email,
+			username: name,
+			emailVerified: email_verified,
+			fullname: given_name + family_name ? ' ' + family_name : '',
+			imgUrl: picture
+		}
+		const user = await authService.googleLogin(loggingInUser)
+		console.log('user',user)
+		const loginToken = authService.getLoginToken(user)
+		res.cookie('loginToken', loginToken, { sameSite: 'None', secure: true })
+		res.json(user)
+	} catch (err) {
+		logger.error(err)
+		throw err
 	}
 }

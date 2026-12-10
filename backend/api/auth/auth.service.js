@@ -4,6 +4,15 @@ import bcrypt from 'bcrypt'
 import { userService } from '../user/user.service.js'
 import { logger } from '../../services/logger.service.js'
 
+import { OAuth2Client } from 'google-auth-library'
+
+const oAuth2Client = new OAuth2Client(
+	process.env.GOOGLE_CLIENT_ID,
+	process.env.CLIENT_SECRET,
+	'postmessage',
+);
+
+
 const cryptr = new Cryptr(process.env.SECRET || 'Secret-Puk-1234')
 
 export const authService = {
@@ -11,6 +20,7 @@ export const authService = {
 	login,
 	getLoginToken,
 	validateToken,
+	googleLogin
 }
 
 async function login(username, password) {
@@ -41,13 +51,13 @@ async function signup({ username, password, fullname, imgUrl, isAdmin }) {
 }
 
 function getLoginToken(user) {
-	const userInfo = { 
-        _id: user._id, 
-        fullname: user.fullname, 
-        score: user.score,
-        isAdmin: user.isAdmin,
-		imgUrl:user.imgUrl
-    }
+	const userInfo = {
+		_id: user._id,
+		fullname: user.fullname,
+		score: user.score,
+		isAdmin: user.isAdmin,
+		imgUrl: user.imgUrl
+	}
 	return cryptr.encrypt(JSON.stringify(userInfo))
 }
 
@@ -60,4 +70,29 @@ function validateToken(loginToken) {
 		console.log('Invalid login token')
 	}
 	return null
+}
+
+async function googleLogin(googleUser) {
+	console.log('googleUser',googleUser)
+	const { googleId, emailVerified } = googleUser
+
+	if (!emailVerified) throw new Error('Google email is not verified')
+
+	try {
+		const existingGoogleUser = await userService.getByGoogleId(googleId)
+
+		if (!existingGoogleUser) {
+			const user = await userService.add(googleUser)
+			console.log('user',user)
+			return user
+			
+		}
+		console.log('existingGoogleUser',existingGoogleUser)
+		return existingGoogleUser
+
+	} catch (err) {
+		throw err
+	}
+
+
 }
