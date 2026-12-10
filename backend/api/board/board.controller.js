@@ -33,8 +33,10 @@ export async function getboardById(req, res) {
 export async function addboard(req, res) {
 	const { loggedinUser, body: board } = req
 	try {
-		board.owner = loggedinUser
-		board.members.push(loggedinUser)
+		// The creator, as a mini-user (the frontend's "Created by" reads createdBy), is also the first member
+		const { _id, fullname, imgUrl = '' } = loggedinUser
+		board.createdBy = { _id, fullname, imgUrl }
+		board.members.push({ _id, fullname, imgUrl })
 
 		const addedboard = await boardService.add(board)
 		res.json(addedboard)
