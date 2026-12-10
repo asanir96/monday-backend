@@ -81,10 +81,10 @@ async function remove(userId) {
 async function update(user) {
     try {
         // peek only updatable properties
-        const userToSave = {
-            _id: ObjectId.createFromHexString(user._id), // needed for the returnd obj
-            fullname: user.fullname,
-            score: user.score,
+        const userToSave = { _id: ObjectId.createFromHexString(user._id) } // needed for the returnd obj
+        // only the fields given, so a partial update doesn't null the rest
+        for (const field of ['fullname', 'score', 'imgUrl']) {
+            if (user[field] !== undefined) userToSave[field] = user[field]
         }
         const collection = await dbService.getCollection('user')
         await collection.updateOne({ _id: userToSave._id }, { $set: userToSave })
