@@ -65,12 +65,12 @@ export async function loginWithGoogle(req, res) {
 			email,
 			username: name,
 			emailVerified: email_verified,
-			fullname: given_name + family_name ? ' ' + family_name : '',
+			fullname: `${given_name}${family_name ? ' ' + family_name : ''}`,
 			imgUrl: picture
 		}
 		const user = await authService.googleLogin(loggingInUser)
-		console.log('user',user)
 		const loginToken = authService.getLoginToken(user)
+		
 		res.cookie('loginToken', loginToken, { sameSite: 'None', secure: true })
 		res.json(user)
 	} catch (err) {
