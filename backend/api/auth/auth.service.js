@@ -3,6 +3,7 @@ import bcrypt from 'bcrypt'
 
 import { userService } from '../user/user.service.js'
 import { logger } from '../../services/logger.service.js'
+import { imgService } from '../../services/img.service.js'
 
 import { OAuth2Client } from 'google-auth-library'
 
@@ -34,6 +35,15 @@ async function login(username, password) {
 
 	delete user.password
 	user._id = user._id.toString()
+
+	// A picture saved before we copied them (or by another sign-in) moves to our Cloudinary now
+	if (!imgService.isHosted(user.imgUrl)) {
+		const imgUrl = await imgService.toCloudinary(user.imgUrl)
+		if (imgUrl !== user.imgUrl) {
+			user.imgUrl = imgUrl
+			await userService.update(user)
+		}
+	}
 	return user
 }
 
@@ -47,6 +57,7 @@ async function signup({ username, password, fullname, imgUrl, isAdmin }) {
 	if (userExist) return Promise.reject('Username already taken')
 
 	const hash = await bcrypt.hash(password, saltRounds)
+	imgUrl = await imgService.toCloudinary(imgUrl)
 	return userService.add({ username, password: hash, fullname, imgUrl, isAdmin })
 }
 
