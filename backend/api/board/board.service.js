@@ -58,7 +58,8 @@ async function remove(boardId, loggedinUser) {
 		const criteria = {
 			_id: ObjectId.createFromHexString(boardId),
 		}
-		if (ownerId && !isAdmin) criteria['owner._id'] = ownerId
+		// Only its creator (or an admin) can remove a board. Boards added before createdBy kept the creator in owner
+		if (ownerId && !isAdmin) criteria.$or = [{ 'createdBy._id': ownerId }, { 'owner._id': ownerId }]
 
 		const collection = await dbService.getCollection('board')
 		const res = await collection.deleteOne(criteria)
