@@ -14,6 +14,7 @@ export const boardService = {
 	update,
 	addTaskComment,
 	removeTaskComment,
+	getMemberIds: _getMemberIds,
 }
 
 // Who is doing this - the logged in user, or a guest while there is no login
@@ -62,10 +63,11 @@ async function remove(boardId, loggedinUser) {
 		if (ownerId && !isAdmin) criteria.$or = [{ 'createdBy._id': ownerId }, { 'owner._id': ownerId }]
 
 		const collection = await dbService.getCollection('board')
-		const res = await collection.deleteOne(criteria)
+		// findOneAndDelete returns the deleted board - its members are told it's gone (board.controller)
+		const removedBoard = await collection.findOneAndDelete(criteria, { projection: { members: 1 } })
 
-		if (res.deletedCount === 0) throw ('Not your board')
-		return boardId
+		if (!removedBoard) throw ('Not your board')
+		return { boardId, memberIds: _getMemberIds(removedBoard) }
 	} catch (err) {
 		logger.error(`cannot remove board ${boardId}`, err)
 		throw err
@@ -103,28 +105,36 @@ async function update(fieldsToUpdate, loggedinUser) {
 			delete boardFieldsToUpdate._id
 			delete boardFieldsToUpdate.createdAt
 			delete boardFieldsToUpdate.activities
+			// rev is the server's: $inc below (Mongo refuses $set and $inc on the same field)
+			delete boardFieldsToUpdate.rev
 			if (boardFieldsToUpdate.groups) {
 				boardFieldsToUpdate.groups = _keepTaskComments(prevBoard, boardFieldsToUpdate.groups)
 			}
 
 			const activities = getTaskActivities(prevBoard, { ...prevBoard, ...boardFieldsToUpdate }, _getByMember())
 
-			const mongoUpdate = { $set: boardFieldsToUpdate }
+			// Every change counts up the board's rev, so a client can tell an older copy of the board from a newer one
+			const mongoUpdate = { $set: boardFieldsToUpdate, $inc: { rev: 1 } }
 			if (activities.length) mongoUpdate.$push = { activities: { $each: activities } }
 
 			await collection.updateOne(criteria, mongoUpdate)
-			return {
+			// The whole board as it is now in the DB - it's also sent to everyone else who has it open
+			const savedBoard = {
+				...prevBoard,
 				...boardFieldsToUpdate,
 				_id: boardId,
+				createdAt: prevBoard._id.getTimestamp(),
 				activities: [...(prevBoard.activities || []), ...activities],
+				rev: (prevBoard.rev || 0) + 1,
 			}
+			return { savedBoard, prevMemberIds: _getMemberIds(prevBoard) }
 		} catch (err) {
 			logger.error(`cannot update board ${fieldsToUpdate._id}`, err)
 			throw err
 		}
 	})
 }
-// Adds an update (comment) to a task. Returns the saved comment
+// Adds an update (comment) to a task. Returns the saved comment and the board's new rev
 async function addTaskComment(boardId, taskId, txt) {
 	return _runInBoardQueue(boardId, async () => {
 		try {
@@ -135,13 +145,14 @@ async function addTaskComment(boardId, taskId, txt) {
 				byMember: _getByMember(),
 			}
 			const collection = await dbService.getCollection('board')
-			const res = await collection.updateOne(
+			// findOneAndUpdate (not updateOne) - it returns the board after the change, for its new rev
+			const updatedBoard = await collection.findOneAndUpdate(
 				{ _id: ObjectId.createFromHexString(boardId), 'groups.tasks.id': taskId },
-				{ $push: { 'groups.$[group].tasks.$[task].comments': comment } },
-				{ arrayFilters: [{ 'group.tasks.id': taskId }, { 'task.id': taskId }] }
+				{ $push: { 'groups.$[group].tasks.$[task].comments': comment }, $inc: { rev: 1 } },
+				{ arrayFilters: [{ 'group.tasks.id': taskId }, { 'task.id': taskId }], returnDocument: 'after', projection: { rev: 1 } }
 			)
-			if (res.matchedCount === 0) throw new Error('No such task')
-			return comment
+			if (!updatedBoard) throw new Error('No such task')
+			return { comment, rev: updatedBoard.rev }
 		} catch (err) {
 			logger.error(`cannot add comment to task ${taskId} of board ${boardId}`, err)
 			throw err
@@ -149,7 +160,7 @@ async function addTaskComment(boardId, taskId, txt) {
 	})
 }
 
-// Removes a task's comment - only its writer (or an admin) may. Returns the removed comment's id
+// Removes a task's comment - only its writer (or an admin) may. Returns the removed comment's id and the board's new rev
 async function removeTaskComment(boardId, taskId, commentId) {
 	return _runInBoardQueue(boardId, async () => {
 		try {
@@ -168,12 +179,12 @@ async function removeTaskComment(boardId, taskId, commentId) {
 				throw err
 			}
 
-			await collection.updateOne(
+			const updatedBoard = await collection.findOneAndUpdate(
 				{ ...criteria, 'groups.tasks.id': taskId },
-				{ $pull: { 'groups.$[group].tasks.$[task].comments': { id: commentId } } },
-				{ arrayFilters: [{ 'group.tasks.id': taskId }, { 'task.id': taskId }] }
+				{ $pull: { 'groups.$[group].tasks.$[task].comments': { id: commentId } }, $inc: { rev: 1 } },
+				{ arrayFilters: [{ 'group.tasks.id': taskId }, { 'task.id': taskId }], returnDocument: 'after', projection: { rev: 1 } }
 			)
-			return commentId
+			return { commentId, rev: updatedBoard?.rev }
 		} catch (err) {
 			logger.error(`cannot remove comment ${commentId} of task ${taskId}`, err)
 			throw err
@@ -191,6 +202,11 @@ function _keepTaskComments(prevBoard, groups) {
 		...group,
 		tasks: (group.tasks || []).map(task => ({ ...task, comments: prevComments.get(task.id) || [] })),
 	}))
+}
+
+// The ids of a board's members (as strings - the rooms of their sockets are named by them)
+function _getMemberIds(board) {
+	return (board.members || []).map(member => member?._id?.toString()).filter(Boolean)
 }
 
 function _getByMember() {

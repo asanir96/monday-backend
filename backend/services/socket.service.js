@@ -1,19 +1,59 @@
-import {logger} from './logger.service.js'
-import {Server} from 'socket.io'
+import { Server } from 'socket.io'
+
+import { logger } from './logger.service.js'
+import { authService } from '../api/auth/auth.service.js'
+import { boardService } from '../api/board/board.service.js'
 
 var gIo = null
 
+// The rooms: a user's sockets (every tab they have open) and the sockets watching a board
+const userRoom = userId => `user:${userId}`
+const boardRoom = boardId => `board:${boardId}`
+
 export function setupSocketAPI(http) {
     gIo = new Server(http, {
-        cors: {
-            origin: '*',
-        }
+        // In production the frontend is served by this server (same origin) - only the dev frontend needs CORS.
+        // credentials: the browser sends the loginToken cookie with the connection (see _getLoggedinUser)
+        cors: process.env.NODE_ENV === 'production' ? undefined : {
+            origin: ['http://127.0.0.1:3000', 'http://localhost:3000', 'http://127.0.0.1:5173', 'http://localhost:5173'],
+            credentials: true,
+        },
     })
+
+    // Who is connecting - from the login cookie, never from what the client says it is.
+    // The frontend reconnects on login / logout, so a socket always belongs to the user of its cookie
+    gIo.use((socket, next) => {
+        const loggedinUser = _getLoggedinUser(socket)
+        if (loggedinUser) {
+            socket.data.userId = loggedinUser._id
+            socket.data.isAdmin = !!loggedinUser.isAdmin
+            socket.join(userRoom(loggedinUser._id))
+        }
+        next()
+    })
+
     gIo.on('connection', socket => {
-        logger.info(`New connected socket [id: ${socket.id}]`)
-        socket.on('disconnect', socket => {
+        logger.info(`New connected socket [id: ${socket.id}] user: ${socket.data.userId || 'none'}`)
+        socket.on('disconnect', () => {
             logger.info(`Socket disconnected [id: ${socket.id}]`)
         })
+
+        // The board this socket shows - it gets the board's changes until it leaves it (or watches another).
+        // Only a member of the board (or an admin) may join its room
+        socket.on('board-watch', async boardId => {
+            _leaveBoardRooms(socket)
+            if (!socket.data.userId || typeof boardId !== 'string') return
+            try {
+                await boardService.getById(boardId, { _id: socket.data.userId, isAdmin: socket.data.isAdmin })
+                socket.join(boardRoom(boardId))
+                logger.info(`Socket [id: ${socket.id}] is watching board ${boardId}`)
+            } catch (err) {
+                logger.warn(`Socket [id: ${socket.id}] may not watch board ${boardId}`)
+            }
+        })
+        socket.on('board-unwatch', () => _leaveBoardRooms(socket))
+
+        // The course template's chat (pages/Chat.jsx)
         socket.on('chat-set-topic', topic => {
             if (socket.myTopic === topic) return
             if (socket.myTopic) {
@@ -25,25 +65,33 @@ export function setupSocketAPI(http) {
         })
         socket.on('chat-send-msg', msg => {
             logger.info(`New chat msg from socket [id: ${socket.id}], emitting to topic ${socket.myTopic}`)
-            // emits to all sockets:
-            // gIo.emit('chat addMsg', msg)
-            // emits only to sockets in the same room
             gIo.to(socket.myTopic).emit('chat-add-msg', msg)
         })
         socket.on('user-watch', userId => {
             logger.info(`user-watch from socket [id: ${socket.id}], on user ${userId}`)
             socket.join('watching:' + userId)
         })
-        socket.on('set-user-socket', userId => {
-            logger.info(`Setting socket.userId = ${userId} for socket [id: ${socket.id}]`)
-            socket.userId = userId
-        })
-        socket.on('unset-user-socket', () => {
-            logger.info(`Removing socket.userId for socket [id: ${socket.id}]`)
-            delete socket.userId
-        })
-
     })
+}
+
+// A board's event, to the sockets watching the board and to the given users (their sidebar and boards page
+// show the board too). A socket in several of these rooms still gets it once.
+// exceptSocketId: the socket that made the change - it already has it
+function emitToBoard({ type, data, boardId = null, userIds = [], exceptSocketId = null }) {
+    const rooms = userIds.map(userRoom)
+    if (boardId) rooms.push(boardRoom(boardId))
+    if (!rooms.length) return
+
+    logger.info(`Emitting ${type} to ${rooms.join(', ')}`)
+    let emitter = gIo.to(rooms)
+    if (exceptSocketId) emitter = emitter.except(exceptSocketId)
+    emitter.emit(type, data)
+}
+
+// Takes users out of a board's room (they were removed from the board, or it was deleted)
+function leaveBoard({ boardId, userIds }) {
+    if (!userIds.length) return
+    gIo.in(userIds.map(userRoom)).socketsLeave(boardRoom(boardId))
 }
 
 function emitTo({ type, data, label }) {
@@ -51,24 +99,17 @@ function emitTo({ type, data, label }) {
     else gIo.emit(type, data)
 }
 
-async function emitToUser({ type, data, userId }) {
-    userId = userId.toString()
-    const socket = await _getUserSocket(userId)
-
-    if (socket) {
-        logger.info(`Emiting event: ${type} to user: ${userId} socket [id: ${socket.id}]`)
-        socket.emit(type, data)
-    }else {
-        logger.info(`No active socket for user: ${userId}`)
-        // _printSockets()
-    }
+// To every socket (tab) of a user
+function emitToUser({ type, data, userId }) {
+    logger.info(`Emitting event: ${type} to user: ${userId}`)
+    gIo.to(userRoom(userId.toString())).emit(type, data)
 }
 
-// If possible, send to all sockets BUT not the current socket 
+// If possible, send to all sockets BUT the current user's
 // Optionally, broadcast to a room / to all
 async function broadcast({ type, data, room = null, userId }) {
     userId = userId.toString()
-    
+
     logger.info(`Broadcasting event: ${type}`)
     const excludedSocket = await _getUserSocket(userId)
     if (room && excludedSocket) {
@@ -86,34 +127,38 @@ async function broadcast({ type, data, room = null, userId }) {
     }
 }
 
-async function _getUserSocket(userId) {
-    const sockets = await _getAllSockets()
-    const socket = sockets.find(s => s.userId === userId)
-    return socket
-}
-async function _getAllSockets() {
-    // return all Socket instances
-    const sockets = await gIo.fetchSockets()
-    return sockets
+function _leaveBoardRooms(socket) {
+    for (const room of socket.rooms) {
+        if (room.startsWith('board:')) socket.leave(room)
+    }
 }
 
-async function _printSockets() {
-    const sockets = await _getAllSockets()
-    console.log(`Sockets: (count: ${sockets.length}):`)
-    sockets.forEach(_printSocket)
+// The user of the socket's loginToken cookie (the same cookie the REST API reads), or null
+function _getLoggedinUser(socket) {
+    const cookies = socket.handshake.headers.cookie || ''
+    const loginTokenCookie = cookies.split(';').map(cookie => cookie.trim()).find(cookie => cookie.startsWith('loginToken='))
+    if (!loginTokenCookie) return null
+    return authService.validateToken(decodeURIComponent(loginTokenCookie.slice('loginToken='.length)))
 }
-function _printSocket(socket) {
-    console.log(`Socket - socketId: ${socket.id} userId: ${socket.userId}`)
+
+// fetchSockets() returns copies that keep only id, handshake, rooms and data - so the user id is in socket.data
+async function _getUserSocket(userId) {
+    const sockets = await gIo.fetchSockets()
+    return sockets.find(socket => socket.data.userId === userId)
 }
 
 export const socketService = {
     // set up the sockets service and define the API
     setupSocketAPI,
+    // a board's change, to the sockets watching it and to the given users
+    emitToBoard,
+    // take users out of a board's room
+    leaveBoard,
     // emit to everyone / everyone in a specific room (label)
-    emitTo, 
-    // emit to a specific user (if currently active in system)
-    emitToUser, 
-    // Send to all sockets BUT not the current socket - if found
+    emitTo,
+    // emit to a specific user (all their tabs)
+    emitToUser,
+    // Send to all sockets BUT the current user's - if found
     // (otherwise broadcast to a room / to all)
     broadcast,
 }
