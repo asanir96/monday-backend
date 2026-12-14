@@ -13,11 +13,11 @@ export const userService = {
     getByGoogleId
 }
 
-async function query(filterBy = {}) {
+async function query(filterBy = {},limit) {
     const criteria = _buildCriteria(filterBy)
     try {
         const collection = await dbService.getCollection('user')
-        var users = await collection.find(criteria).toArray()
+        var users = await collection.find(criteria).limit(limit).toArray()
         users = users.map(user => {
             delete user.password
             user.createdAt = user._id.getTimestamp()
@@ -115,8 +115,8 @@ async function add(user) {
             username: user.username,
             password: user.password,
             fullname: user.fullname,
-            email:user.email,
-            googleId:user.googleId,
+            email: user.email,
+            googleId: user.googleId,
             imgUrl: user.imgUrl,
             isAdmin: user.isAdmin,
             score: 100,
