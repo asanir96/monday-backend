@@ -1,11 +1,17 @@
 import { logger } from '../../services/logger.service.js'
 import { socketService } from '../../services/socket.service.js'
 import { boardService } from './board.service.js'
+import { STATUS_OPTIONS, PRIORITY_OPTIONS } from './board.options.js'
 
 // The socket of the browser tab that sent the request (http.service sends it) - the change's events skip it,
 // it already has the change
 function _getSocketId(req) {
 	return req.get('x-socket-id') || null
+}
+
+// GET /api/board/options -> { statusOptions, priorityOptions }
+export function getBoardOptions(req, res) {
+	res.json({ statusOptions: STATUS_OPTIONS, priorityOptions: PRIORITY_OPTIONS })
 }
 
 export async function getboards(req, res) {

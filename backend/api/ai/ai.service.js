@@ -1,5 +1,6 @@
 import { logger } from '../../services/logger.service.js'
 import { boardService } from '../board/board.service.js'
+import { STATUS_OPTIONS, PRIORITY_OPTIONS } from '../board/board.options.js'
 
 export const aiService = {
 	speechToText,
@@ -15,21 +16,6 @@ const DEFAULT_CHAT_MODEL = 'meta/muse-ember-1.1:free'
 const ACTION_TYPES = ['add_task', 'update_task', 'move_task', 'delete_task']
 // The fields update_task can empty (clearFields)
 const CLEARABLE_FIELDS = ['status', 'priority', 'date', 'members', 'label']
-
-// The same ids as the frontend's statusOptions / priorityOptions (services/board/index.js) - keep them in step
-const STATUS_OPTIONS = [
-	{ id: 'done', title: 'Done' },
-	{ id: 'workingOnIt', title: 'Working on it' },
-	{ id: 'inProgress', title: 'In progress' },
-	{ id: 'stuck', title: 'Stuck' },
-	{ id: 'notStarted', title: 'Not started' },
-]
-const PRIORITY_OPTIONS = [
-	{ id: 'critical', title: 'Critical' },
-	{ id: 'high', title: 'High' },
-	{ id: 'medium', title: 'Medium' },
-	{ id: 'low', title: 'Low' },
-]
 
 // Recorded audio (a Buffer) -> what was said, in English or Hebrew (ElevenLabs finds the language)
 async function speechToText(audio, mimeType) {
@@ -61,7 +47,7 @@ async function speechToText(audio, mimeType) {
 // - delete_task: taskId is removed
 // Actions with ids that aren't on the board are dropped
 async function getBoardActions(boardId, txt, loggedinUser) {
-	const board = await boardService.getById(boardId, loggedinUser)
+	const board = await _getBoard(boardId, loggedinUser)
 	const boardInfo = _getBoardInfo(board)
 
 	const res = await fetch(CHAT_URL, {
@@ -99,6 +85,15 @@ async function getBoardActions(boardId, txt, loggedinUser) {
 		throw _makeError('The assistant could not answer', 502)
 	}
 	return _cleanAnswer(answer, boardInfo)
+}
+
+// A board id that isn't valid, isn't there, or isn't the user's -> 404, instead of a vague "could not answer"
+async function _getBoard(boardId, loggedinUser) {
+	try {
+		return await boardService.getById(boardId, loggedinUser)
+	} catch (err) {
+		throw _makeError('Board not found', 404)
+	}
 }
 
 // What the model needs to know about the board, with plain string ids.
@@ -210,16 +205,21 @@ function _cleanAction(action, { groups, tasks, members, labels }) {
 
 	switch (action?.type) {
 		case 'add_task': {
+			// null means the first group; a group that isn't on the board means the model got it wrong
+			if (action.groupId != null && !groupId) return null
 			const fields = _cleanFields(action, { members, labels })
 			if (!fields.title) return null
 			return { type: 'add_task', groupId, ...fields }
 		}
 		case 'update_task': {
 			if (!taskId) return null
+			const fields = _cleanFields(action, { members, labels })
 			const clearFields = Array.isArray(action.clearFields)
 				? [...new Set(action.clearFields)].filter(field => CLEARABLE_FIELDS.includes(field))
 				: []
-			return { type: 'update_task', taskId, ..._cleanFields(action, { members, labels }), clearFields }
+			// An update that sets nothing and clears nothing changes nothing
+			if (Object.values(fields).every(value => value === null) && !clearFields.length) return null
+			return { type: 'update_task', taskId, ...fields, clearFields }
 		}
 		case 'move_task':
 			return (taskId && groupId) ? { type: 'move_task', taskId, groupId } : null
