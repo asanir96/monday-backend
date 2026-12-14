@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Logo">
+  <!-- App-icon tile: a white checkmark and a yellow dot on blue -->
+  <rect x="2" y="2" width="60" height="60" rx="16" fill="#0073EA"/>
+  <path d="M16 33 L27 44 L45 20" fill="none" stroke="#FFFFFF" stroke-width="8.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="46" cy="44" r="4.5" fill="#FFCC00"/>
+</svg>

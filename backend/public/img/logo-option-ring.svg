@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Logo">
+  <!-- A progress ring in three status colors around a dot -->
+  <!-- pathLength makes each third of the circle 100 units long -->
+  <g fill="none" stroke-width="11" stroke-linecap="round" transform="rotate(-90 32 32)">
+    <circle cx="32" cy="32" r="23" pathLength="300" stroke="#00C875" stroke-dasharray="62 238" stroke-dashoffset="-19"/>
+    <circle cx="32" cy="32" r="23" pathLength="300" stroke="#FFCC00" stroke-dasharray="62 238" stroke-dashoffset="-119"/>
+    <circle cx="32" cy="32" r="23" pathLength="300" stroke="#FF3D57" stroke-dasharray="62 238" stroke-dashoffset="-219"/>
+  </g>
+  <circle cx="32" cy="32" r="8" fill="#0073EA"/>
+</svg>
