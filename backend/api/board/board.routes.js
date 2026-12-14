@@ -3,7 +3,7 @@ import { setupAsyncLocalStorage } from '../../middlewares/setupAls.middleware.js
 import { requireAuth } from '../../middlewares/requireAuth.middleware.js'
 import { log } from '../../middlewares/logger.middleware.js'
 
-import { getboards, getboardById, addboard, updateboard, removeboard, addTaskComment, removeTaskComment } from './board.controller.js'
+import { getBoardOptions, getboards, getboardById, addboard, updateboard, removeboard, addTaskComment, removeTaskComment } from './board.controller.js'
 
 const router = express.Router()
 
@@ -11,6 +11,8 @@ const router = express.Router()
 // router.use(requireAuth)
 
 router.get('/', log, requireAuth, getboards)
+// Before '/:id', or 'options' would be read as a board id. Not secret, so no login needed
+router.get('/options', getBoardOptions)
 router.get('/:id', log, requireAuth, getboardById)
 router.post('/', log, requireAuth, addboard)
 router.put('/:id', requireAuth,updateboard)
