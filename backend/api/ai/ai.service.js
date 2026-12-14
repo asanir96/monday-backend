@@ -13,7 +13,7 @@ const CHAT_URL = 'https://openrouter.ai/api/v1/chat/completions'
 // Free, with structured outputs. OPENROUTER_MODEL in .env replaces it
 const DEFAULT_CHAT_MODEL = 'meta/muse-ember-1.1:free'
 
-const ACTION_TYPES = ['add_task', 'update_task', 'move_task', 'delete_task']
+const ACTION_TYPES = ['add_group', 'add_task', 'update_task', 'move_task', 'delete_task']
 // The fields update_task can empty (clearFields)
 const CLEARABLE_FIELDS = ['status', 'priority', 'date', 'members', 'label']
 
@@ -41,7 +41,10 @@ async function speechToText(audio, mimeType) {
 // What the user said -> { reply, actions }: an answer in words, and the changes for the frontend to make.
 // The board's groups, tasks and options go to the model with their ids, so it can point at what exists.
 // An action is { type, taskId, groupId, title, statusId, priorityId, date, memberIds, labelId, clearFields }:
-// - add_task: a new task (title) in groupId (null = the first group), with any of the fields
+// - add_group: a new group (title) at the bottom of the board
+// - add_task: a new task (title) in groupId, with any of the fields. groupId null = the group of the last
+//   add_group before it in the list, or else the first group
+//   (a new group has no id yet, so "add a group with these tasks" is add_group, then add_tasks with groupId null)
 // - update_task: taskId gets every field that isn't null; clearFields empties the named ones
 // - move_task: taskId goes to groupId
 // - delete_task: taskId is removed
@@ -134,7 +137,10 @@ to change the board or asks a question about it. Answer with JSON: "reply" and "
 - reply: a short answer in the language the user spoke. Say what you did, or answer the question.
   If the request is unclear or a task doesn't exist, say so and return no actions.
 - actions: the changes to make, in order (empty for a question). Each action has every field; use null for what it doesn't set.
-  add_task: title (in the user's language, without the words that went into other fields), groupId (null = the first group), any fields.
+  add_group: title (in the user's language). The group is added at the bottom of the board.
+  add_task: title (in the user's language, without the words that went into other fields), groupId, any fields.
+    groupId null = the group of the last add_group before it in this list, or else the first group.
+    So for "add a group X with tasks A and B": add_group X, then add_task A and add_task B with groupId null.
   update_task: taskId, and only the fields to change (null = keep). To empty a field, name it in clearFields.
   move_task: taskId and the groupId to move it to.
   delete_task: taskId. Only when the user clearly asked to delete.
@@ -145,7 +151,7 @@ Statuses: ${_listOptions(STATUS_OPTIONS)}
 Priorities: ${_listOptions(PRIORITY_OPTIONS)}
 Labels: ${labels.length ? _listOptions(labels) : 'none'}
 Members: ${members.length ? members.map(member => `${member._id} = ${member.fullname}`).join('; ') : 'none'}
-Groups: ${groups.length ? _listOptions(groups) : 'none (add_task makes a group)'}
+Groups: ${groups.length ? _listOptions(groups) : 'none (add_group makes one; an add_task without a group makes one too)'}
 Tasks (JSON): ${JSON.stringify(tasks)}`
 }
 
@@ -204,8 +210,12 @@ function _cleanAction(action, { groups, tasks, members, labels }) {
 	const groupId = groups.some(group => group.id === action?.groupId) ? action.groupId : null
 
 	switch (action?.type) {
+		case 'add_group': {
+			const title = typeof action.title === 'string' ? action.title.trim().slice(0, 255) : ''
+			return title ? { type: 'add_group', title } : null
+		}
 		case 'add_task': {
-			// null means the first group; a group that isn't on the board means the model got it wrong
+			// null means the last added group or the first group; a group that isn't on the board means the model got it wrong
 			if (action.groupId != null && !groupId) return null
 			const fields = _cleanFields(action, { members, labels })
 			if (!fields.title) return null
