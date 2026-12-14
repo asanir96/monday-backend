@@ -3,12 +3,16 @@ import { boardService } from '../board/board.service.js'
 
 export const aiService = {
 	speechToText,
-	getTaskFields,
+	getBoardActions,
 }
 
 const STT_URL = 'https://api.elevenlabs.io/v1/speech-to-text'
 const STT_MODEL_ID = 'scribe_v2'
 const CHAT_URL = 'https://openrouter.ai/api/v1/chat/completions'
+
+const ACTION_TYPES = ['add_task', 'update_task', 'move_task', 'delete_task']
+// The fields update_task can empty (clearFields)
+const CLEARABLE_FIELDS = ['status', 'priority', 'date', 'members', 'label']
 
 // The same ids as the frontend's statusOptions / priorityOptions (services/board/index.js) - keep them in step
 const STATUS_OPTIONS = [
@@ -31,7 +35,7 @@ async function speechToText(audio, mimeType) {
 
 	const form = new FormData()
 	form.append('model_id', STT_MODEL_ID)
-	form.append('file', new Blob([audio], { type: mimeType }), `voice-task.${_getFileExt(mimeType)}`)
+	form.append('file', new Blob([audio], { type: mimeType }), `voice-command.${_getFileExt(mimeType)}`)
 
 	const res = await fetch(STT_URL, {
 		method: 'POST',
@@ -46,14 +50,17 @@ async function speechToText(audio, mimeType) {
 	return (text || '').trim()
 }
 
-// What the user said -> the new task's fields:
-// { title, statusId, priorityId, date: 'YYYY-MM-DD', memberIds: [_id], labelId } - null / [] where nothing was said.
-// Only ids of this board's members and labels (and the status / priority lists) are kept
-async function getTaskFields(boardId, txt, loggedinUser) {
+// What the user said -> { reply, actions }: an answer in words, and the changes for the frontend to make.
+// The board's groups, tasks and options go to the model with their ids, so it can point at what exists.
+// An action is { type, taskId, groupId, title, statusId, priorityId, date, memberIds, labelId, clearFields }:
+// - add_task: a new task (title) in groupId (null = the first group), with any of the fields
+// - update_task: taskId gets every field that isn't null; clearFields empties the named ones
+// - move_task: taskId goes to groupId
+// - delete_task: taskId is removed
+// Actions with ids that aren't on the board are dropped
+async function getBoardActions(boardId, txt, loggedinUser) {
 	const board = await boardService.getById(boardId, loggedinUser)
-	const members = (board.members || []).map(({ _id, fullname }) => ({ _id: String(_id), fullname }))
-	const labels = (board.labels || []).map(({ id, title }) => ({ id, title }))
-	const today = _getToday()
+	const boardInfo = _getBoardInfo(board)
 
 	const res = await fetch(CHAT_URL, {
 		method: 'POST',
@@ -65,12 +72,12 @@ async function getTaskFields(boardId, txt, loggedinUser) {
 			model: _getEnv('OPENROUTER_MODEL'),
 			temperature: 0,
 			messages: [
-				{ role: 'system', content: _getSystemPrompt({ members, labels, today }) },
+				{ role: 'system', content: _getSystemPrompt(boardInfo) },
 				{ role: 'user', content: txt },
 			],
 			response_format: {
 				type: 'json_schema',
-				json_schema: { name: 'task_fields', strict: true, schema: _getTaskSchema({ members, labels }) },
+				json_schema: { name: 'board_actions', strict: true, schema: _getActionsSchema(boardInfo) },
 			},
 			// Only route to models that support the strict schema
 			provider: { require_parameters: true },
@@ -78,68 +85,163 @@ async function getTaskFields(boardId, txt, loggedinUser) {
 	})
 	if (!res.ok) {
 		logger.error('OpenRouter chat completion failed', res.status, await res.text())
-		throw _makeError('Could not understand the task', 502)
+		throw _makeError('The assistant could not answer', 502)
 	}
 
 	const data = await res.json()
-	let fields
+	let answer
 	try {
-		fields = JSON.parse(data.choices?.[0]?.message?.content)
+		answer = JSON.parse(data.choices?.[0]?.message?.content)
 	} catch (err) {
-		logger.error('OpenRouter returned no task JSON', data)
-		throw _makeError('Could not understand the task', 502)
+		logger.error('OpenRouter returned no JSON', data)
+		throw _makeError('The assistant could not answer', 502)
 	}
-	return _cleanFields(fields, { members, labels })
+	return _cleanAnswer(answer, boardInfo)
 }
 
-function _getSystemPrompt({ members, labels, today }) {
-	return `You turn a spoken request into one new task on a monday.com-style board.
-The request is in English or Hebrew. Write the title in the same language the user spoke, short and clear,
-without the date, people, status, priority or label words that you put in the other fields.
+// What the model needs to know about the board, with plain string ids.
+// Each task's values come from the board's first column of each type - the same columns the actions change
+function _getBoardInfo(board) {
+	const columnIdByType = {}
+	for (const column of board.columns || []) {
+		if (!columnIdByType[column.type]) columnIdByType[column.type] = column.id
+	}
+	const groups = (board.groups || []).filter(group => !group.archivedAt)
+	const tasks = groups.flatMap(group => (group.tasks || []).map(task => {
+		const values = task.values || {}
+		return {
+			id: task.id,
+			title: task.title,
+			groupId: group.id,
+			statusId: values[columnIdByType.status] || null,
+			priorityId: values[columnIdByType.priority] || null,
+			date: values[columnIdByType.date] || null,
+			memberIds: values[columnIdByType.members] || [],
+			labelId: values[columnIdByType.labels] || null,
+		}
+	}))
+
+	return {
+		title: board.title,
+		groups: groups.map(({ id, title }) => ({ id, title })),
+		tasks,
+		members: (board.members || []).map(({ _id, fullname }) => ({ _id: String(_id), fullname })),
+		labels: (board.labels || []).map(({ id, title }) => ({ id, title })),
+		today: _getToday(),
+	}
+}
+
+function _getSystemPrompt({ title, groups, tasks, members, labels, today }) {
+	return `You are the assistant of a monday.com-style board called "${title}". The user asks you, in English or Hebrew,
+to change the board or asks a question about it. Answer with JSON: "reply" and "actions".
+- reply: a short answer in the language the user spoke. Say what you did, or answer the question.
+  If the request is unclear or a task doesn't exist, say so and return no actions.
+- actions: the changes to make, in order (empty for a question). Each action has every field; use null for what it doesn't set.
+  add_task: title (in the user's language, without the words that went into other fields), groupId (null = the first group), any fields.
+  update_task: taskId, and only the fields to change (null = keep). To empty a field, name it in clearFields.
+  move_task: taskId and the groupId to move it to.
+  delete_task: taskId. Only when the user clearly asked to delete.
 Today is ${today} (${_getWeekday(today)}). Resolve relative dates ("tomorrow", "next Sunday", "מחר", "ביום חמישי") from it, as YYYY-MM-DD.
-Use only the ids below. Leave a field null (or an empty list) when the user didn't say it - don't guess.
+Use only the ids below. Match names loosely (also Hebrew to English and back). Never invent ids.
 
 Statuses: ${_listOptions(STATUS_OPTIONS)}
 Priorities: ${_listOptions(PRIORITY_OPTIONS)}
 Labels: ${labels.length ? _listOptions(labels) : 'none'}
-Board members (match a spoken name, also in Hebrew, to one of them): ${members.length ? members.map(member => `${member._id} = ${member.fullname}`).join('; ') : 'none'}`
+Members: ${members.length ? members.map(member => `${member._id} = ${member.fullname}`).join('; ') : 'none'}
+Groups: ${groups.length ? _listOptions(groups) : 'none (add_task makes a group)'}
+Tasks (JSON): ${JSON.stringify(tasks)}`
 }
 
 // Strict JSON schema: every field is required, the ids are enums of what this board has
-function _getTaskSchema({ members, labels }) {
-	const memberIds = members.map(member => member._id)
+function _getActionsSchema({ groups, tasks, members, labels }) {
 	return {
 		type: 'object',
 		additionalProperties: false,
-		required: ['title', 'statusId', 'priorityId', 'date', 'memberIds', 'labelId'],
+		required: ['reply', 'actions'],
 		properties: {
-			title: { type: 'string', description: 'The task title, in the language the user spoke' },
-			statusId: { type: ['string', 'null'], enum: [...STATUS_OPTIONS.map(option => option.id), null] },
-			priorityId: { type: ['string', 'null'], enum: [...PRIORITY_OPTIONS.map(option => option.id), null] },
-			date: { type: ['string', 'null'], description: 'Due date as YYYY-MM-DD' },
-			memberIds: {
+			reply: { type: 'string', description: 'The answer to the user, in the language they spoke' },
+			actions: {
 				type: 'array',
-				items: memberIds.length ? { type: 'string', enum: memberIds } : { type: 'string' },
+				items: {
+					type: 'object',
+					additionalProperties: false,
+					required: ['type', 'taskId', 'groupId', 'title', 'statusId', 'priorityId', 'date', 'memberIds', 'labelId', 'clearFields'],
+					properties: {
+						type: { type: 'string', enum: ACTION_TYPES },
+						taskId: _getIdSchema(tasks.map(task => task.id)),
+						groupId: _getIdSchema(groups.map(group => group.id)),
+						title: { type: ['string', 'null'] },
+						statusId: _getIdSchema(STATUS_OPTIONS.map(option => option.id)),
+						priorityId: _getIdSchema(PRIORITY_OPTIONS.map(option => option.id)),
+						date: { type: ['string', 'null'], description: 'YYYY-MM-DD' },
+						memberIds: {
+							type: ['array', 'null'],
+							items: members.length ? { type: 'string', enum: members.map(member => member._id) } : { type: 'string' },
+						},
+						labelId: _getIdSchema(labels.map(label => label.id)),
+						clearFields: { type: 'array', items: { type: 'string', enum: CLEARABLE_FIELDS } },
+					},
+				},
 			},
-			labelId: { type: ['string', 'null'], enum: [...labels.map(label => label.id), null] },
 		},
 	}
 }
 
-// The model can still slip (or a provider can ignore the schema), so every id is checked again here
+// One of the ids, or null. With no ids at all, only null
+function _getIdSchema(ids) {
+	return ids.length ? { type: ['string', 'null'], enum: [...ids, null] } : { type: 'null' }
+}
+
+// The model can still slip (or a provider can ignore the schema), so every action is checked again here.
+// Only the fields each action type uses are kept
+function _cleanAnswer(answer, { groups, tasks, members, labels }) {
+	const reply = typeof answer?.reply === 'string' ? answer.reply.trim() : ''
+	const actions = (Array.isArray(answer?.actions) ? answer.actions : [])
+		.map(action => _cleanAction(action, { groups, tasks, members, labels }))
+		.filter(Boolean)
+	return { reply, actions }
+}
+
+function _cleanAction(action, { groups, tasks, members, labels }) {
+	const taskId = tasks.some(task => task.id === action?.taskId) ? action.taskId : null
+	const groupId = groups.some(group => group.id === action?.groupId) ? action.groupId : null
+
+	switch (action?.type) {
+		case 'add_task': {
+			const fields = _cleanFields(action, { members, labels })
+			if (!fields.title) return null
+			return { type: 'add_task', groupId, ...fields }
+		}
+		case 'update_task': {
+			if (!taskId) return null
+			const clearFields = Array.isArray(action.clearFields)
+				? [...new Set(action.clearFields)].filter(field => CLEARABLE_FIELDS.includes(field))
+				: []
+			return { type: 'update_task', taskId, ..._cleanFields(action, { members, labels }), clearFields }
+		}
+		case 'move_task':
+			return (taskId && groupId) ? { type: 'move_task', taskId, groupId } : null
+		case 'delete_task':
+			return taskId ? { type: 'delete_task', taskId } : null
+		default:
+			return null
+	}
+}
+
+// A field that is null (or empty) means "not said"
 function _cleanFields(fields, { members, labels }) {
-	const title = typeof fields?.title === 'string' ? fields.title.trim().slice(0, 255) : ''
-	const memberIds = Array.isArray(fields?.memberIds)
+	const title = typeof fields.title === 'string' ? fields.title.trim().slice(0, 255) : ''
+	const memberIds = Array.isArray(fields.memberIds)
 		? [...new Set(fields.memberIds)].filter(memberId => members.some(member => member._id === memberId))
 		: []
 
 	return {
-		title,
-		statusId: _keepIfIn(fields?.statusId, STATUS_OPTIONS),
-		priorityId: _keepIfIn(fields?.priorityId, PRIORITY_OPTIONS),
-		date: _isRealDate(fields?.date) ? fields.date : null,
-		memberIds,
-		labelId: _keepIfIn(fields?.labelId, labels),
+		title: title || null,
+		statusId: _keepIfIn(fields.statusId, STATUS_OPTIONS),
+		priorityId: _keepIfIn(fields.priorityId, PRIORITY_OPTIONS),
+		date: _isRealDate(fields.date) ? fields.date : null,
+		memberIds: memberIds.length ? memberIds : null,
+		labelId: _keepIfIn(fields.labelId, labels),
 	}
 }
 
@@ -176,7 +278,7 @@ function _getFileExt(mimeType) {
 
 function _getEnv(name) {
 	const value = process.env[name]
-	if (!value) throw _makeError(`Voice tasks need ${name} in backend/.env`, 500)
+	if (!value) throw _makeError(`The board assistant needs ${name} in backend/.env`, 500)
 	return value
 }
 
