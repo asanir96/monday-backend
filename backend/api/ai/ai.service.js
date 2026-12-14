@@ -9,6 +9,8 @@ export const aiService = {
 const STT_URL = 'https://api.elevenlabs.io/v1/speech-to-text'
 const STT_MODEL_ID = 'scribe_v2'
 const CHAT_URL = 'https://openrouter.ai/api/v1/chat/completions'
+// Free, with structured outputs. OPENROUTER_MODEL in .env replaces it
+const DEFAULT_CHAT_MODEL = 'meta/muse-ember-1.1:free'
 
 const ACTION_TYPES = ['add_task', 'update_task', 'move_task', 'delete_task']
 // The fields update_task can empty (clearFields)
@@ -69,7 +71,7 @@ async function getBoardActions(boardId, txt, loggedinUser) {
 			'Content-Type': 'application/json',
 		},
 		body: JSON.stringify({
-			model: _getEnv('OPENROUTER_MODEL'),
+			model: process.env.OPENROUTER_MODEL || DEFAULT_CHAT_MODEL,
 			temperature: 0,
 			messages: [
 				{ role: 'system', content: _getSystemPrompt(boardInfo) },
