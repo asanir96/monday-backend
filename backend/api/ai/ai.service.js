@@ -13,8 +13,7 @@ const CHAT_URL = 'https://openrouter.ai/api/v1/chat/completions'
 // OPENROUTER_MODEL in .env overrides it
 const DEFAULT_CHAT_MODEL = 'meta/muse-ember-1.1:free'
 
-const ACTION_TYPES = ['add_group', 'add_task', 'update_task', 'move_task', 'delete_task']
-// The fields update_task can empty (clearFields)
+const ACTION_TYPES = ['add_board', 'update_board', 'delete_board', 'add_group', 'update_group', 'move_group', 'delete_group', 'add_task', 'update_task', 'move_task', 'delete_task']
 const CLEARABLE_FIELDS = ['status', 'priority', 'date', 'members', 'label']
 
 async function speechToText(audio, mimeType) {
@@ -40,7 +39,8 @@ async function speechToText(audio, mimeType) {
 // The model gets the board with its ids and returns { reply, actions }
 async function getBoardActions(boardId, txt, loggedinUser) {
 	const board = await _getBoard(boardId, loggedinUser)
-	const boardInfo = _getBoardInfo(board)
+	const boards = await boardService.query({}, loggedinUser)
+	const boardInfo = _getBoardInfo(board, boards)
 
 	const res = await fetch(CHAT_URL, {
 		method: 'POST',
@@ -88,7 +88,7 @@ async function _getBoard(boardId, loggedinUser) {
 }
 
 // Values come from the first column of each type - the same columns the frontend changes
-function _getBoardInfo(board) {
+function _getBoardInfo(board, boards) {
 	const columnIdByType = {}
 	for (const column of board.columns || []) {
 		if (!columnIdByType[column.type]) columnIdByType[column.type] = column.id
@@ -109,7 +109,9 @@ function _getBoardInfo(board) {
 	}))
 
 	return {
+		boardId: String(board._id),
 		title: board.title,
+		boards: boards.map(({ _id, title, isStarred }) => ({ _id: String(_id), title, isStarred: !!isStarred })),
 		groups: groups.map(({ id, title }) => ({ id, title })),
 		tasks,
 		members: (board.members || []).map(({ _id, fullname }) => ({ _id: String(_id), fullname })),
@@ -118,13 +120,21 @@ function _getBoardInfo(board) {
 	}
 }
 
-function _getSystemPrompt({ title, groups, tasks, members, labels, today }) {
+function _getSystemPrompt({ boardId, title, boards, groups, tasks, members, labels, today }) {
 	return `You are the assistant of a monday.com-style board called "${title}". The user asks you, in English or Hebrew,
 to change the board or asks a question about it. Answer with JSON: "reply" and "actions".
 - reply: a short answer in the language the user spoke. Say what you did, or answer the question.
   If the request is unclear or a task doesn't exist, say so and return no actions.
 - actions: the changes to make, in order (empty for a question). Each action has every field; use null for what it doesn't set.
+  add_board: title (in the user's language). Creates a new, empty board. Every other action is for THIS board:
+    you can't add groups or tasks to the new board now - say the user can open it and ask there.
+  update_board: boardId (any board below, this one too), a new title and/or isStarred (true = star, false = unstar).
+  delete_board: boardId. Only when the user clearly asked to delete that board. Deleting THIS board must be the last action.
   add_group: title (in the user's language). The group is added at the bottom of the board.
+  update_group: groupId and the new title (renames the group).
+  move_group: groupId, and beforeGroupId = the group it goes right above. beforeGroupId null = to the bottom.
+    "to the top" = above the first group in the list below.
+  delete_group: groupId. It deletes the group's tasks too. Only when the user clearly asked to delete the group.
   add_task: title (in the user's language, without the words that went into other fields), groupId, any fields.
     groupId null = the group of the last add_group before it in this list, or else the first group.
     So for "add a group X with tasks A and B": add_group X, then add_task A and add_task B with groupId null.
@@ -138,11 +148,12 @@ Statuses: ${_listOptions(STATUS_OPTIONS)}
 Priorities: ${_listOptions(PRIORITY_OPTIONS)}
 Labels: ${labels.length ? _listOptions(labels) : 'none'}
 Members: ${members.length ? members.map(member => `${member._id} = ${member.fullname}`).join('; ') : 'none'}
+Boards: ${boards.map(b => `${b._id} = ${b.title}${b._id === boardId ? ' (this board)' : ''}${b.isStarred ? ' (starred)' : ''}`).join('; ')}
 Groups: ${groups.length ? _listOptions(groups) : 'none (add_group makes one; an add_task without a group makes one too)'}
 Tasks (JSON): ${JSON.stringify(tasks)}`
 }
 
-function _getActionsSchema({ groups, tasks, members, labels }) {
+function _getActionsSchema({ boards, groups, tasks, members, labels }) {
 	return {
 		type: 'object',
 		additionalProperties: false,
@@ -154,11 +165,14 @@ function _getActionsSchema({ groups, tasks, members, labels }) {
 				items: {
 					type: 'object',
 					additionalProperties: false,
-					required: ['type', 'taskId', 'groupId', 'title', 'statusId', 'priorityId', 'date', 'memberIds', 'labelId', 'clearFields'],
+					required: ['type', 'boardId', 'taskId', 'groupId', 'beforeGroupId', 'title', 'isStarred', 'statusId', 'priorityId', 'date', 'memberIds', 'labelId', 'clearFields'],
 					properties: {
 						type: { type: 'string', enum: ACTION_TYPES },
+						boardId: _getIdSchema(boards.map(b => b._id)),
 						taskId: _getIdSchema(tasks.map(task => task.id)),
+						isStarred: { type: ['boolean', 'null'] },
 						groupId: _getIdSchema(groups.map(group => group.id)),
+						beforeGroupId: _getIdSchema(groups.map(group => group.id)),
 						title: { type: ['string', 'null'] },
 						statusId: _getIdSchema(STATUS_OPTIONS.map(option => option.id)),
 						priorityId: _getIdSchema(PRIORITY_OPTIONS.map(option => option.id)),
@@ -181,23 +195,44 @@ function _getIdSchema(ids) {
 }
 
 // The schema is a request, not a guarantee: every action is checked again here
-function _cleanAnswer(answer, { groups, tasks, members, labels }) {
+function _cleanAnswer(answer, { boards, groups, tasks, members, labels }) {
 	const reply = typeof answer?.reply === 'string' ? answer.reply.trim() : ''
 	const actions = (Array.isArray(answer?.actions) ? answer.actions : [])
-		.map(action => _cleanAction(action, { groups, tasks, members, labels }))
+		.map(action => _cleanAction(action, { boards, groups, tasks, members, labels }))
 		.filter(Boolean)
 	return { reply, actions }
 }
 
-function _cleanAction(action, { groups, tasks, members, labels }) {
+function _cleanAction(action, { boards, groups, tasks, members, labels }) {
+	const boardId = boards.some(b => b._id === action?.boardId) ? action.boardId : null
 	const taskId = tasks.some(task => task.id === action?.taskId) ? action.taskId : null
 	const groupId = groups.some(group => group.id === action?.groupId) ? action.groupId : null
 
+	const title = typeof action?.title === 'string' ? action.title.trim().slice(0, 255) : ''
+
 	switch (action?.type) {
-		case 'add_group': {
-			const title = typeof action.title === 'string' ? action.title.trim().slice(0, 255) : ''
-			return title ? { type: 'add_group', title } : null
+		case 'add_board':
+			return title ? { type: 'add_board', title } : null
+		case 'update_board': {
+			const isStarred = typeof action.isStarred === 'boolean' ? action.isStarred : null
+			return (boardId && (title || isStarred !== null)) ? { type: 'update_board', boardId, title: title || null, isStarred } : null
 		}
+		case 'delete_board':
+			return boardId ? { type: 'delete_board', boardId } : null
+		case 'add_group':
+			return title ? { type: 'add_group', title } : null
+		case 'update_group':
+			return (groupId && title) ? { type: 'update_group', groupId, title } : null
+		case 'move_group': {
+			if (!groupId) return null
+			// null = to the bottom
+			const beforeGroupId = groups.some(group => group.id === action.beforeGroupId) ? action.beforeGroupId : null
+			if (action.beforeGroupId != null && !beforeGroupId) return null
+			if (beforeGroupId === groupId) return null
+			return { type: 'move_group', groupId, beforeGroupId }
+		}
+		case 'delete_group':
+			return groupId ? { type: 'delete_group', groupId } : null
 		case 'add_task': {
 			// null = the last added group, or else the first
 			if (action.groupId != null && !groupId) return null
