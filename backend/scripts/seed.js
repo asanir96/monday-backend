@@ -1,6 +1,4 @@
-// Loads data/board.demo.json into the board collection: npm run seed
-// Safe to run again: a demo board is only inserted when no board with its title exists,
-// so it never duplicates boards or overwrites changes made to them in the app
+// npm run seed: adds the demo boards whose titles aren't in the DB yet, so it's safe to rerun
 import 'dotenv/config'
 import { readFile } from 'fs/promises'
 

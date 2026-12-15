@@ -10,14 +10,13 @@ export const aiService = {
 const STT_URL = 'https://api.elevenlabs.io/v1/speech-to-text'
 const STT_MODEL_ID = 'scribe_v2'
 const CHAT_URL = 'https://openrouter.ai/api/v1/chat/completions'
-// Free, with structured outputs. OPENROUTER_MODEL in .env replaces it
+// OPENROUTER_MODEL in .env overrides it
 const DEFAULT_CHAT_MODEL = 'meta/muse-ember-1.1:free'
 
 const ACTION_TYPES = ['add_group', 'add_task', 'update_task', 'move_task', 'delete_task']
 // The fields update_task can empty (clearFields)
 const CLEARABLE_FIELDS = ['status', 'priority', 'date', 'members', 'label']
 
-// Recorded audio (a Buffer) -> what was said, in English or Hebrew (ElevenLabs finds the language)
 async function speechToText(audio, mimeType) {
 	const apiKey = _getEnv('ELEVENLABS_API_KEY')
 
@@ -38,17 +37,7 @@ async function speechToText(audio, mimeType) {
 	return (text || '').trim()
 }
 
-// What the user said -> { reply, actions }: an answer in words, and the changes for the frontend to make.
-// The board's groups, tasks and options go to the model with their ids, so it can point at what exists.
-// An action is { type, taskId, groupId, title, statusId, priorityId, date, memberIds, labelId, clearFields }:
-// - add_group: a new group (title) at the bottom of the board
-// - add_task: a new task (title) in groupId, with any of the fields. groupId null = the group of the last
-//   add_group before it in the list, or else the first group
-//   (a new group has no id yet, so "add a group with these tasks" is add_group, then add_tasks with groupId null)
-// - update_task: taskId gets every field that isn't null; clearFields empties the named ones
-// - move_task: taskId goes to groupId
-// - delete_task: taskId is removed
-// Actions with ids that aren't on the board are dropped
+// The model gets the board with its ids and returns { reply, actions }
 async function getBoardActions(boardId, txt, loggedinUser) {
 	const board = await _getBoard(boardId, loggedinUser)
 	const boardInfo = _getBoardInfo(board)
@@ -90,7 +79,6 @@ async function getBoardActions(boardId, txt, loggedinUser) {
 	return _cleanAnswer(answer, boardInfo)
 }
 
-// A board id that isn't valid, isn't there, or isn't the user's -> 404, instead of a vague "could not answer"
 async function _getBoard(boardId, loggedinUser) {
 	try {
 		return await boardService.getById(boardId, loggedinUser)
@@ -99,8 +87,7 @@ async function _getBoard(boardId, loggedinUser) {
 	}
 }
 
-// What the model needs to know about the board, with plain string ids.
-// Each task's values come from the board's first column of each type - the same columns the actions change
+// Values come from the first column of each type - the same columns the frontend changes
 function _getBoardInfo(board) {
 	const columnIdByType = {}
 	for (const column of board.columns || []) {
@@ -155,7 +142,6 @@ Groups: ${groups.length ? _listOptions(groups) : 'none (add_group makes one; an 
 Tasks (JSON): ${JSON.stringify(tasks)}`
 }
 
-// Strict JSON schema: every field is required, the ids are enums of what this board has
 function _getActionsSchema({ groups, tasks, members, labels }) {
 	return {
 		type: 'object',
@@ -190,13 +176,11 @@ function _getActionsSchema({ groups, tasks, members, labels }) {
 	}
 }
 
-// One of the ids, or null. With no ids at all, only null
 function _getIdSchema(ids) {
 	return ids.length ? { type: ['string', 'null'], enum: [...ids, null] } : { type: 'null' }
 }
 
-// The model can still slip (or a provider can ignore the schema), so every action is checked again here.
-// Only the fields each action type uses are kept
+// The schema is a request, not a guarantee: every action is checked again here
 function _cleanAnswer(answer, { groups, tasks, members, labels }) {
 	const reply = typeof answer?.reply === 'string' ? answer.reply.trim() : ''
 	const actions = (Array.isArray(answer?.actions) ? answer.actions : [])
@@ -215,7 +199,7 @@ function _cleanAction(action, { groups, tasks, members, labels }) {
 			return title ? { type: 'add_group', title } : null
 		}
 		case 'add_task': {
-			// null means the last added group or the first group; a group that isn't on the board means the model got it wrong
+			// null = the last added group, or else the first
 			if (action.groupId != null && !groupId) return null
 			const fields = _cleanFields(action, { members, labels })
 			if (!fields.title) return null
@@ -227,7 +211,6 @@ function _cleanAction(action, { groups, tasks, members, labels }) {
 			const clearFields = Array.isArray(action.clearFields)
 				? [...new Set(action.clearFields)].filter(field => CLEARABLE_FIELDS.includes(field))
 				: []
-			// An update that sets nothing and clears nothing changes nothing
 			if (Object.values(fields).every(value => value === null) && !clearFields.length) return null
 			return { type: 'update_task', taskId, ...fields, clearFields }
 		}
@@ -240,7 +223,6 @@ function _cleanAction(action, { groups, tasks, members, labels }) {
 	}
 }
 
-// A field that is null (or empty) means "not said"
 function _cleanFields(fields, { members, labels }) {
 	const title = typeof fields.title === 'string' ? fields.title.trim().slice(0, 255) : ''
 	const memberIds = Array.isArray(fields.memberIds)
@@ -272,7 +254,6 @@ function _listOptions(options) {
 	return options.map(option => `${option.id} = ${option.title}`).join('; ')
 }
 
-// The server's local date, as YYYY-MM-DD
 function _getToday() {
 	const now = new Date()
 	return [now.getFullYear(), String(now.getMonth() + 1).padStart(2, '0'), String(now.getDate()).padStart(2, '0')].join('-')

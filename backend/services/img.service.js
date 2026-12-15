@@ -1,8 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { logger } from './logger.service.js'
 
-// Profile pictures we don't host break: Google's photo server answers hotlinks with 429 after a few loads.
-// Copying a picture to our own Cloudinary (an unsigned upload by URL) keeps it loading.
+// Google answers hotlinked profile photos with 429, so we copy them to our Cloudinary
 const CLOUD_NAME = process.env.CLOUDINARY_CLOUD_NAME || 'cvkpdprz'
 const UPLOAD_PRESET = process.env.CLOUDINARY_UPLOAD_PRESET || 'ml_default'
 const OUR_PREFIX = `https://res.cloudinary.com/${CLOUD_NAME}/`

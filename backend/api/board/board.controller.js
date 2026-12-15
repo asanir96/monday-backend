@@ -9,7 +9,6 @@ function _getSocketId(req) {
 	return req.get('x-socket-id') || null
 }
 
-// GET /api/board/options -> { statusOptions, priorityOptions }
 export function getBoardOptions(req, res) {
 	res.json({ statusOptions: STATUS_OPTIONS, priorityOptions: PRIORITY_OPTIONS })
 }

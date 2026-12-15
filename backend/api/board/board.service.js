@@ -20,7 +20,6 @@ export const boardService = {
 // Who is doing this - the logged in user, or a guest while there is no login
 const GUEST = { _id: '', fullname: 'Guest', imgUrl: '' }
 
-// filterBy: { txt: 'dev', isStarred: true } - both optional
 async function query(filterBy = {}, loggedinUser) {
 	try {
 		const criteria = _buildCriteria(filterBy, loggedinUser)
@@ -86,8 +85,7 @@ async function add(board) {
 	}
 }
 
-// The frontend sends the whole board (with _id as a string), so the fields that
-// Mongo owns are dropped before $set: _id can't change, createdAt comes from the _id
+// Mongo owns _id and createdAt (from the _id), so they're dropped before $set
 async function update(fieldsToUpdate, loggedinUser) {
 	const { _id: userId, isAdmin } = loggedinUser
 	const boardId = fieldsToUpdate._id

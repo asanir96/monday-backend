@@ -1,13 +1,10 @@
 import { logger } from '../../services/logger.service.js'
 import { aiService } from './ai.service.js'
 
-// The recorder's types: webm / ogg in Chrome and Firefox, mp4 in Safari
 const AUDIO_MIME_TYPE_REGEX = /^(audio|video)\/[\w.+-]+(;\s*codecs=[\w.,\s"-]+)?$/
-// A spoken or typed command, not an essay
 const MAX_TXT_LENGTH = 1000
 
-// POST /api/ai/speech-to-text?mimeType=audio/webm  (body: the raw recording) -> { txt }
-// Only what was said: the user reads it, can fix it, and sends it as a text command
+// POST /api/ai/speech-to-text?mimeType=audio/webm (raw audio body) -> { txt }
 export async function getSpeechTxt(req, res) {
 	const mimeType = typeof req.query.mimeType === 'string' ? req.query.mimeType : ''
 	if (!AUDIO_MIME_TYPE_REGEX.test(mimeType)) return res.status(400).send({ err: 'An audio mimeType is required' })
