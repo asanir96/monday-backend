@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Logo">
+  <!-- Staggered board rows, plus a dot -->
+  <g fill="none" stroke-width="13" stroke-linecap="round">
+    <path d="M12 14 H38" stroke="#FF3D57"/>
+    <path d="M22 32 H52" stroke="#FFCC00"/>
+    <path d="M12 50 H32" stroke="#00C875"/>
+  </g>
+  <circle cx="51" cy="50" r="6.5" fill="#0073EA"/>
+</svg>
