@@ -132,8 +132,10 @@ to change the board or asks a question about it. Answer with JSON: "reply" and "
 - reply: a short answer in the language the user spoke. Say what you did, or answer the question.
   If the request is unclear or a task doesn't exist, say so and return no actions.
 - actions: the changes to make, in order (empty for a question). Each action has every field; use null for what it doesn't set.
-  add_board: title (in the user's language). Creates a new, empty board. Every other action is for THIS board:
-    you can't add groups or tasks to the new board now - say the user can open it and ask there.
+  add_board: title (in the user's language). Creates a new board.
+    Every add_group and add_task after it goes into the new board, with groupId null (this board's ids don't exist there).
+    So for "a board X with a group Y and a task A": add_board X, add_group Y, add_task A.
+    Put add_group / add_task for THIS board before add_board. The other actions always change the boards below.
   update_board: boardId (any board below, this one too), a new title and/or isStarred (true = star, false = unstar).
   delete_board: boardId. Only when the user clearly asked to delete that board. Deleting THIS board must be the last action.
   add_group: title (in the user's language). The group is added at the bottom of the board.
@@ -203,9 +205,16 @@ function _getIdSchema(ids) {
 // The schema is a request, not a guarantee: every action is checked again here
 function _cleanAnswer(answer, { boards, groups, tasks, members, labels }) {
 	const reply = typeof answer?.reply === 'string' ? answer.reply.trim() : ''
+	let isAfterAddBoard = false
 	const actions = (Array.isArray(answer?.actions) ? answer.actions : [])
 		.map(action => _cleanAction(action, { boards, groups, tasks, members, labels }))
 		.filter(Boolean)
+		.map(action => {
+			if (action.type === 'add_board') isAfterAddBoard = true
+			// Its tasks go into the new board, where this board's groups, people and labels don't exist
+			else if (isAfterAddBoard && action.type === 'add_task') return { ...action, groupId: null, memberIds: null, labelId: null }
+			return action
+		})
 	return { reply, actions }
 }
 
