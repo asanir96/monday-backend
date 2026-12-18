@@ -10,8 +10,9 @@ export const aiService = {
 const STT_URL = 'https://api.elevenlabs.io/v1/speech-to-text'
 const STT_MODEL_ID = 'scribe_v2'
 const CHAT_URL = 'https://openrouter.ai/api/v1/chat/completions'
-// OPENROUTER_MODEL in .env overrides it
-const DEFAULT_CHAT_MODEL = 'meta/muse-ember-1.1:free'
+// Free models that answer in the strict schema. When the first is busy or gone, OpenRouter tries the next.
+// OPENROUTER_MODEL in .env overrides them: one model, or several separated by commas
+const DEFAULT_CHAT_MODELS = ['nvidia/nemotron-3.5-super-vl:free', 'z-ai/glm-5.3:free']
 
 const ACTION_TYPES = ['add_board', 'update_board', 'delete_board', 'add_group', 'update_group', 'move_group', 'delete_group', 'add_task', 'update_task', 'move_task', 'delete_task']
 const CLEARABLE_FIELDS = ['status', 'priority', 'date', 'members', 'label']
@@ -49,7 +50,7 @@ async function getBoardActions(boardId, txt, loggedinUser) {
 			'Content-Type': 'application/json',
 		},
 		body: JSON.stringify({
-			model: process.env.OPENROUTER_MODEL || DEFAULT_CHAT_MODEL,
+			models: _getChatModels(),
 			temperature: 0,
 			messages: [
 				{ role: 'system', content: _getSystemPrompt(boardInfo) },
@@ -77,6 +78,11 @@ async function getBoardActions(boardId, txt, loggedinUser) {
 		throw _makeError('The assistant could not answer', 502)
 	}
 	return _cleanAnswer(answer, boardInfo)
+}
+
+function _getChatModels() {
+	const models = (process.env.OPENROUTER_MODEL || '').split(',').map(model => model.trim()).filter(Boolean)
+	return models.length ? models : DEFAULT_CHAT_MODELS
 }
 
 async function _getBoard(boardId, loggedinUser) {
