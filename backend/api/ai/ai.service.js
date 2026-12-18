@@ -77,6 +77,8 @@ async function getBoardActions(boardId, txt, loggedinUser) {
 		logger.error('OpenRouter returned no JSON', data)
 		throw _makeError('The assistant could not answer', 502)
 	}
+	// The reply as the model wrote it, before _cleanAnswer, so a bad one can be found later
+	logger.info('Board assistant answer', { txt, reply: answer?.reply, actionCount: answer?.actions?.length })
 	return _cleanAnswer(answer, boardInfo)
 }
 
@@ -130,6 +132,8 @@ function _getSystemPrompt({ boardId, title, boards, groups, tasks, members, labe
 	return `You are the assistant of a monday.com-style board called "${title}". The user asks you, in English or Hebrew,
 to change the board or asks a question about it. Answer with JSON: "reply" and "actions".
 - reply: a short answer in the language the user spoke. Say what you did, or answer the question.
+  Write it the way a teammate would say it, in one or two plain sentences, with names (not ids).
+  Never put JSON, code, ids, field names or null in reply: the changes go only in actions.
   If the request is unclear or a task doesn't exist, say so and return no actions.
 - actions: the changes to make, in order (empty for a question). Each action has every field; use null for what it doesn't set.
   add_board: title (in the user's language). Creates a new board.
@@ -167,7 +171,7 @@ function _getActionsSchema({ boards, groups, tasks, members, labels }) {
 		additionalProperties: false,
 		required: ['reply', 'actions'],
 		properties: {
-			reply: { type: 'string', description: 'The answer to the user, in the language they spoke' },
+			reply: { type: 'string', description: 'One or two plain sentences to the user, in the language they spoke. No JSON, code, ids or null' },
 			actions: {
 				type: 'array',
 				items: {
@@ -204,7 +208,7 @@ function _getIdSchema(ids) {
 
 // The schema is a request, not a guarantee: every action is checked again here
 function _cleanAnswer(answer, { boards, groups, tasks, members, labels }) {
-	const reply = typeof answer?.reply === 'string' ? answer.reply.trim() : ''
+	const reply = _cleanReply(answer?.reply, [...boards.map(b => b._id), ...groups.map(group => group.id), ...tasks.map(task => task.id), ...members.map(member => member._id)])
 	let isAfterAddBoard = false
 	const actions = (Array.isArray(answer?.actions) ? answer.actions : [])
 		.map(action => _cleanAction(action, { boards, groups, tasks, members, labels }))
@@ -216,6 +220,16 @@ function _cleanAnswer(answer, { boards, groups, tasks, members, labels }) {
 			return action
 		})
 	return { reply, actions }
+}
+
+// A reply that reads like code (braces, null, "Object:", "taskId:") or shows ids is dropped:
+// the frontend then says "Done" / "I did not change anything" instead
+function _cleanReply(reply, ids) {
+	if (typeof reply !== 'string') return ''
+	reply = reply.trim()
+	const isCodeLike = /[{}]|\bnull\b|\bundefined\b|\bobject\s*:|\[object|\b\w+Ids?\s*[:=]/i.test(reply)
+	const hasId = ids.some(id => id && String(id).length >= 4 && reply.includes(String(id)))
+	return (isCodeLike || hasId) ? '' : reply
 }
 
 function _cleanAction(action, { boards, groups, tasks, members, labels }) {
