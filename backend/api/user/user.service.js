@@ -133,7 +133,8 @@ async function add(user) {
 function _buildCriteria(filterBy) {
     const criteria = {}
     if (filterBy.txt) {
-        const txtCriteria = { $regex: filterBy.txt, $options: 'i' }
+        // Escaped, so "(" or "a.b" match literally instead of as regex syntax
+        const txtCriteria = { $regex: _escapeRegex(filterBy.txt), $options: 'i' }
         criteria.$or = [
             {
                 username: txtCriteria,
@@ -147,4 +148,8 @@ function _buildCriteria(filterBy) {
         criteria.score = { $gte: filterBy.minBalance }
     }
     return criteria
+}
+
+function _escapeRegex(str) {
+    return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
