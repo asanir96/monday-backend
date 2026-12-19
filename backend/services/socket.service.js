@@ -36,6 +36,7 @@ export function setupSocketAPI(http) {
         logger.info(`New connected socket [id: ${socket.id}] user: ${socket.data.userId || 'none'}`)
         socket.on('disconnect', () => {
             logger.info(`Socket disconnected [id: ${socket.id}]`)
+            _onSocketDisconnected(socket).catch(err => logger.error('presence (disconnect) failed',err))
         })
 
         // The board this socket shows - it gets the board's changes until it leaves it (or watches another).
@@ -71,6 +72,8 @@ export function setupSocketAPI(http) {
             logger.info(`user-watch from socket [id: ${socket.id}], on user ${userId}`)
             socket.join('watching:' + userId)
         })
+
+        _onSocketConnected(socket).catch(err => logger.error('presence (connect) failed', err))
     })
 }
 
@@ -133,6 +136,13 @@ function _leaveBoardRooms(socket) {
     }
 }
 
+async function _getOnlineUsersIds() {
+    const sockets = await gIo.fetchSockets()
+    const userIds = sockets.map(socket => socket.data.userId)
+    const onlineUserIds = userIds.filter(id => !!id)
+    return [...new Set(onlineUserIds)]
+}
+
 // The user of the socket's loginToken cookie (the same cookie the REST API reads), or null
 function _getLoggedinUser(socket) {
     const cookies = socket.handshake.headers.cookie || ''
@@ -145,6 +155,23 @@ function _getLoggedinUser(socket) {
 async function _getUserSocket(userId) {
     const sockets = await gIo.fetchSockets()
     return sockets.find(socket => socket.data.userId === userId)
+}
+
+async function _onSocketDisconnected(socket) {
+    const { userId } = socket.data
+    if (!userId) return
+    // At 'disconnect' the socket has already left its rooms, so this counts only the user's other tabs
+    const userSockets = await gIo.in(userRoom(userId)).fetchSockets()
+    if (!userSockets.length) gIo.emit('user-offline', userId)
+}
+
+async function _onSocketConnected(socket) {
+    // console.log('_getOnlineUsersIds',_getOnlineUsersIds())
+    socket.emit('online-users',await _getOnlineUsersIds())
+
+    if (!socket.data.userId) return
+
+    gIo.except(userRoom(socket.data.userId)).emit('user-online', socket.data.userId)
 }
 
 export const socketService = {

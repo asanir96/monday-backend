@@ -2,6 +2,7 @@ import { authService } from './auth.service.js'
 import { logger } from '../../services/logger.service.js'
 import { OAuth2Client } from 'google-auth-library'
 import { verifyGoogleToken } from './oauth.service.js';
+import { socketService } from '../../services/socket.service.js';
 const oAuth2Client = new OAuth2Client(
 	process.env.GOOGLE_CLIENT_ID,
 	process.env.CLIENT_SECRET,
@@ -18,6 +19,7 @@ export async function login(req, res) {
 
 		res.cookie('loginToken', loginToken, { sameSite: 'None', secure: true })
 		res.json(user)
+		socketService.broadcast({ type: 'user-logged-in', userId: user._id})
 	} catch (err) {
 		logger.error('Failed to Login ' + err)
 		res.status(401).send({ err: 'Failed to Login' })
