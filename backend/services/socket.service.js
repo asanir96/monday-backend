@@ -36,7 +36,7 @@ export function setupSocketAPI(http) {
         logger.info(`New connected socket [id: ${socket.id}] user: ${socket.data.userId || 'none'}`)
         socket.on('disconnect', () => {
             logger.info(`Socket disconnected [id: ${socket.id}]`)
-            _onSocketDisconnected(socket).catch(err => logger.error('presence (disconnect) failed',err))
+            _onSocketDisconnected(socket).catch(err => logger.error('presence (disconnect) failed', err))
         })
 
         // The board this socket shows - it gets the board's changes until it leaves it (or watches another).
@@ -160,18 +160,20 @@ async function _getUserSocket(userId) {
 async function _onSocketDisconnected(socket) {
     const { userId } = socket.data
     if (!userId) return
-    // At 'disconnect' the socket has already left its rooms, so this counts only the user's other tabs
+
     const userSockets = await gIo.in(userRoom(userId)).fetchSockets()
     if (!userSockets.length) gIo.emit('user-offline', userId)
 }
 
 async function _onSocketConnected(socket) {
-    // console.log('_getOnlineUsersIds',_getOnlineUsersIds())
-    socket.emit('online-users',await _getOnlineUsersIds())
+    socket.emit('online-users', await _getOnlineUsersIds())
 
-    if (!socket.data.userId) return
+    const { userId } = socket.data
+    if (!userId) return
 
-    gIo.except(userRoom(socket.data.userId)).emit('user-online', socket.data.userId)
+    const userSockets = await gIo.in(userRoom(userId)).fetchSockets()
+    if (userSockets.length === 1) gIo.except(userRoom(socket.data.userId)).emit('user-online', socket.data.userId)
+
 }
 
 export const socketService = {
