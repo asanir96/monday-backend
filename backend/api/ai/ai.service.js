@@ -10,8 +10,9 @@ export const aiService = {
 const STT_URL = 'https://api.elevenlabs.io/v1/speech-to-text'
 const STT_MODEL_ID = 'scribe_v2'
 const CHAT_URL = 'https://openrouter.ai/api/v1/chat/completions'
-// OPENROUTER_MODEL in .env overrides it
-const DEFAULT_CHAT_MODEL = 'meta/muse-ember-1.1:free'
+// Free models that answer in the strict schema. When the first is busy or gone, OpenRouter tries the next.
+// OPENROUTER_MODEL in .env overrides them: one model, or several separated by commas
+const DEFAULT_CHAT_MODELS = ['nvidia/nemotron-3.5-super-vl:free', 'z-ai/glm-5.3:free']
 
 const ACTION_TYPES = ['add_board', 'update_board', 'delete_board', 'add_group', 'update_group', 'move_group', 'delete_group', 'add_task', 'update_task', 'move_task', 'delete_task']
 const CLEARABLE_FIELDS = ['status', 'priority', 'date', 'members', 'label']
@@ -49,7 +50,7 @@ async function getBoardActions(boardId, txt, loggedinUser) {
 			'Content-Type': 'application/json',
 		},
 		body: JSON.stringify({
-			model: process.env.OPENROUTER_MODEL || DEFAULT_CHAT_MODEL,
+			models: _getChatModels(),
 			temperature: 0,
 			messages: [
 				{ role: 'system', content: _getSystemPrompt(boardInfo) },
@@ -76,7 +77,14 @@ async function getBoardActions(boardId, txt, loggedinUser) {
 		logger.error('OpenRouter returned no JSON', data)
 		throw _makeError('The assistant could not answer', 502)
 	}
+	// The reply as the model wrote it, before _cleanAnswer, so a bad one can be found later
+	logger.info('Board assistant answer', { txt, reply: answer?.reply, actionCount: answer?.actions?.length })
 	return _cleanAnswer(answer, boardInfo)
+}
+
+function _getChatModels() {
+	const models = (process.env.OPENROUTER_MODEL || '').split(',').map(model => model.trim()).filter(Boolean)
+	return models.length ? models : DEFAULT_CHAT_MODELS
 }
 
 async function _getBoard(boardId, loggedinUser) {
@@ -124,10 +132,14 @@ function _getSystemPrompt({ boardId, title, boards, groups, tasks, members, labe
 	return `You are the assistant of a monday.com-style board called "${title}". The user asks you, in English or Hebrew,
 to change the board or asks a question about it. Answer with JSON: "reply" and "actions".
 - reply: a short answer in the language the user spoke. Say what you did, or answer the question.
+  Write it the way a teammate would say it, in one or two plain sentences, with names (not ids).
+  Never put JSON, code, ids, field names or null in reply: the changes go only in actions.
   If the request is unclear or a task doesn't exist, say so and return no actions.
 - actions: the changes to make, in order (empty for a question). Each action has every field; use null for what it doesn't set.
-  add_board: title (in the user's language). Creates a new, empty board. Every other action is for THIS board:
-    you can't add groups or tasks to the new board now - say the user can open it and ask there.
+  add_board: title (in the user's language). Creates a new board.
+    Every add_group and add_task after it goes into the new board, with groupId null (this board's ids don't exist there).
+    So for "a board X with a group Y and a task A": add_board X, add_group Y, add_task A.
+    Put add_group / add_task for THIS board before add_board. The other actions always change the boards below.
   update_board: boardId (any board below, this one too), a new title and/or isStarred (true = star, false = unstar).
   delete_board: boardId. Only when the user clearly asked to delete that board. Deleting THIS board must be the last action.
   add_group: title (in the user's language). The group is added at the bottom of the board.
@@ -159,7 +171,7 @@ function _getActionsSchema({ boards, groups, tasks, members, labels }) {
 		additionalProperties: false,
 		required: ['reply', 'actions'],
 		properties: {
-			reply: { type: 'string', description: 'The answer to the user, in the language they spoke' },
+			reply: { type: 'string', description: 'One or two plain sentences to the user, in the language they spoke. No JSON, code, ids or null' },
 			actions: {
 				type: 'array',
 				items: {
@@ -196,11 +208,28 @@ function _getIdSchema(ids) {
 
 // The schema is a request, not a guarantee: every action is checked again here
 function _cleanAnswer(answer, { boards, groups, tasks, members, labels }) {
-	const reply = typeof answer?.reply === 'string' ? answer.reply.trim() : ''
+	const reply = _cleanReply(answer?.reply, [...boards.map(b => b._id), ...groups.map(group => group.id), ...tasks.map(task => task.id), ...members.map(member => member._id)])
+	let isAfterAddBoard = false
 	const actions = (Array.isArray(answer?.actions) ? answer.actions : [])
 		.map(action => _cleanAction(action, { boards, groups, tasks, members, labels }))
 		.filter(Boolean)
+		.map(action => {
+			if (action.type === 'add_board') isAfterAddBoard = true
+			// Its tasks go into the new board, where this board's groups, people and labels don't exist
+			else if (isAfterAddBoard && action.type === 'add_task') return { ...action, groupId: null, memberIds: null, labelId: null }
+			return action
+		})
 	return { reply, actions }
+}
+
+// A reply that reads like code (braces, null, "Object:", "taskId:") or shows ids is dropped:
+// the frontend then says "Done" / "I did not change anything" instead
+function _cleanReply(reply, ids) {
+	if (typeof reply !== 'string') return ''
+	reply = reply.trim()
+	const isCodeLike = /[{}]|\bnull\b|\bundefined\b|\bobject\s*:|\[object|\b\w+Ids?\s*[:=]/i.test(reply)
+	const hasId = ids.some(id => id && String(id).length >= 4 && reply.includes(String(id)))
+	return (isCodeLike || hasId) ? '' : reply
 }
 
 function _cleanAction(action, { boards, groups, tasks, members, labels }) {
