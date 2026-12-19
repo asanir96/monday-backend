@@ -19,7 +19,7 @@ export async function getSpeechTxt(req, res) {
 	}
 }
 
-// POST /api/ai/board/:boardId/text-command  { txt } -> { txt, reply, actions }
+// POST /api/ai/board/:boardId/text-command  { txt } -> { reply, actions }
 export async function getTextCommand(req, res) {
 	const { boardId } = req.params
 	const txt = typeof req.body?.txt === 'string' ? req.body.txt.trim() : ''
@@ -28,7 +28,7 @@ export async function getTextCommand(req, res) {
 
 	try {
 		const { reply, actions } = await aiService.getBoardActions(boardId, txt, req.loggedinUser)
-		res.json({ txt, reply, actions })
+		res.json({ reply, actions })
 	} catch (err) {
 		_sendError(res, err)
 	}

@@ -72,7 +72,9 @@ async function getBoardActions(boardId, txt, loggedinUser) {
 	const data = await res.json()
 	let answer
 	try {
-		answer = JSON.parse(data.choices?.[0]?.message?.content)
+		const message = data.choices?.[0]?.message    // the model's message, from OpenRouter's envelope
+		const text = message?.content    // what it wrote: a JSON string
+		answer = JSON.parse(text)    // string -> { reply, actions }
 	} catch (err) {
 		logger.error('OpenRouter returned no JSON', data)
 		throw _makeError('The assistant could not answer', 502)
