@@ -19,7 +19,6 @@ export async function login(req, res) {
 
 		res.cookie('loginToken', loginToken, { sameSite: 'None', secure: true })
 		res.json(user)
-		socketService.broadcast({ type: 'user-logged-in', userId: user._id})
 	} catch (err) {
 		logger.error('Failed to Login ' + err)
 		res.status(401).send({ err: 'Failed to Login' })
